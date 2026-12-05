@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pharmacy System</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <div class="container">
+    <h1>💊 Pharmacy System</h1>
+    <p class="sub">Step 1: Stock and Expiry</p>
+
+    <div class="card">
+      <h2>Add Stock</h2>
+
+      <label>Medicine (start typing the name)</label>
+      <input type="text" id="medicine" list="medicineList" placeholder="e.g. Para..." autocomplete="off">
+      <datalist id="medicineList"></datalist>
+
+      <div class="row">
+        <div>
+          <label>Quantity</label>
+          <input type="number" id="qty" min="1" placeholder="0">
+        </div>
+        <div>
+          <label>Expiry Date</label>
+          <input type="date" id="expiry">
+        </div>
+      </div>
+
+      <div class="row">
+        <div>
+          <label>Buying Price (TSh)</label>
+          <input type="number" id="buyPrice" min="0" placeholder="0">
+        </div>
+        <div>
+          <label>Selling Price (TSh)</label>
+          <input type="number" id="sellPrice" min="0" placeholder="0">
+        </div>
+      </div>
+
+      <button id="addBtn">Add to Stock</button>
+      <p id="msg" class="msg"></p>
+    </div>
+<div class="card">
+  <h2>Sell Medicine</h2>
+
+  <label>Medicine (search in your stock)</label>
+  <input type="text" id="saleMedicine" list="saleList" placeholder="e.g. Para..." autocomplete="off">
+  <datalist id="saleList"></datalist>
+
+  <div id="saleInfo" class="sale-info"></div>
+
+  <label>Quantity to sell</label>
+  <input type="number" id="saleQty" min="1" placeholder="0">
+
+  <button id="sellBtn">Sell</button>
+  <p id="saleMsg" class="msg"></p>
+</div>
+    <div class="card">
+      <h2>Current Stock</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Medicine</th>
+              <th>Quantity</th>
+              <th>Selling Price</th>
+              <th>Expiry</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="stockBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="script.js"></script>
+</body>
+</html>
