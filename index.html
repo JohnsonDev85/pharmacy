@@ -8,79 +8,155 @@
 </head>
 <body>
 
-  <div class="container">
-    <h1>💊 Pharmacy System</h1>
-    <p class="sub">Step 1: Stock and Expiry</p>
-    <div class="card" id="alertsCard">
-  <h2>⚠️ Alerts</h2>
-  <div id="alerts"></div>
-</div>
+  <div class="app">
 
-    <div class="card">
-      <h2>Add Stock</h2>
+    <!-- LEFT MENU -->
+    <aside class="sidebar">
+      <div class="brand">💊 <span class="label">Pharmacy</span></div>
 
-      <label>Medicine (start typing the name)</label>
-      <input type="text" id="medicine" list="medicineList" placeholder="e.g. Para..." autocomplete="off">
-      <datalist id="medicineList"></datalist>
+      <nav class="nav">
+        <button class="nav-btn active" data-tab="dashboard">
+          <span class="icon">🏠</span><span class="label">Dashboard</span>
+        </button>
+        <button class="nav-btn" data-tab="sell">
+          <span class="icon">🛒</span><span class="label">Sell</span>
+        </button>
+        <button class="nav-btn" data-tab="stock">
+          <span class="icon">📦</span><span class="label">Stock</span>
+        </button>
+        <button class="nav-btn" data-tab="reports">
+          <span class="icon">📊</span><span class="label">Reports</span>
+        </button>
+        <button class="nav-btn" data-tab="settings">
+          <span class="icon">⚙️</span><span class="label">Settings</span>
+        </button>
+      </nav>
+    </aside>
 
-      <div class="row">
-        <div>
-          <label>Quantity</label>
-          <input type="number" id="qty" min="1" placeholder="0">
+    <!-- MAIN AREA -->
+    <main class="main">
+      <header class="topbar">
+        <h1 id="pageTitle">Dashboard</h1>
+      </header>
+
+      <!-- TAB 1: DASHBOARD -->
+      <section id="tab-dashboard" class="tab-page active">
+        <div class="stats">
+          <div class="stat stat-blue">
+            <div class="stat-label">Medicines in stock</div>
+            <div class="stat-value" id="statMedicines">0</div>
+          </div>
+          <div class="stat stat-green">
+            <div class="stat-label">Today's sales (TSh)</div>
+            <div class="stat-value" id="statSales">0</div>
+          </div>
+          <div class="stat stat-orange">
+            <div class="stat-label">Expiring soon</div>
+            <div class="stat-value" id="statExpiring">0</div>
+          </div>
+          <div class="stat stat-red">
+            <div class="stat-label">Low stock</div>
+            <div class="stat-value" id="statLow">0</div>
+          </div>
         </div>
-        <div>
-          <label>Expiry Date</label>
-          <input type="date" id="expiry">
+
+        <div class="card" id="alertsCard">
+          <h2>⚠️ Alerts</h2>
+          <div id="alerts"></div>
         </div>
-      </div>
+      </section>
 
-      <div class="row">
-        <div>
-          <label>Buying Price (TSh)</label>
-          <input type="number" id="buyPrice" min="0" placeholder="0">
+      <!-- TAB 2: SELL -->
+      <section id="tab-sell" class="tab-page">
+        <div class="card">
+          <h2>Sell Medicine</h2>
+
+          <label>Medicine (search in your stock)</label>
+          <input type="text" id="saleMedicine" list="saleList" placeholder="e.g. Para..." autocomplete="off">
+          <datalist id="saleList"></datalist>
+
+          <div id="saleInfo" class="sale-info"></div>
+
+          <label>Quantity to sell</label>
+          <input type="number" id="saleQty" min="1" placeholder="0">
+
+          <button id="sellBtn">Sell</button>
+          <p id="saleMsg" class="msg"></p>
         </div>
-        <div>
-          <label>Selling Price (TSh)</label>
-          <input type="number" id="sellPrice" min="0" placeholder="0">
+      </section>
+
+      <!-- TAB 3: STOCK -->
+      <section id="tab-stock" class="tab-page">
+        <div class="card">
+          <h2>Add Stock</h2>
+
+          <label>Medicine (start typing the name)</label>
+          <input type="text" id="medicine" list="medicineList" placeholder="e.g. Para..." autocomplete="off">
+          <datalist id="medicineList"></datalist>
+
+          <div class="row">
+            <div>
+              <label>Quantity</label>
+              <input type="number" id="qty" min="1" placeholder="0">
+            </div>
+            <div>
+              <label>Expiry Date</label>
+              <input type="date" id="expiry">
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <label>Buying Price (TSh)</label>
+              <input type="number" id="buyPrice" min="0" placeholder="0">
+            </div>
+            <div>
+              <label>Selling Price (TSh)</label>
+              <input type="number" id="sellPrice" min="0" placeholder="0">
+            </div>
+          </div>
+
+          <button id="addBtn">Add to Stock</button>
+          <p id="msg" class="msg"></p>
         </div>
-      </div>
 
-      <button id="addBtn">Add to Stock</button>
-      <p id="msg" class="msg"></p>
-    </div>
-<div class="card">
-  <h2>Sell Medicine</h2>
+        <div class="card">
+          <h2>Current Stock</h2>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Medicine</th>
+                  <th>Quantity</th>
+                  <th>Selling Price</th>
+                  <th>Expiry</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="stockBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
-  <label>Medicine (search in your stock)</label>
-  <input type="text" id="saleMedicine" list="saleList" placeholder="e.g. Para..." autocomplete="off">
-  <datalist id="saleList"></datalist>
+      <!-- TAB 4: REPORTS -->
+      <section id="tab-reports" class="tab-page">
+        <div class="card">
+          <h2>Reports</h2>
+          <p>Sales and profit reports will be here soon.</p>
+        </div>
+      </section>
 
-  <div id="saleInfo" class="sale-info"></div>
+      <!-- TAB 5: SETTINGS -->
+      <section id="tab-settings" class="tab-page">
+        <div class="card">
+          <h2>Settings</h2>
+          <p>Settings will be here soon.</p>
+        </div>
+      </section>
 
-  <label>Quantity to sell</label>
-  <input type="number" id="saleQty" min="1" placeholder="0">
-
-  <button id="sellBtn">Sell</button>
-  <p id="saleMsg" class="msg"></p>
-</div>
-    <div class="card">
-      <h2>Current Stock</h2>
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Medicine</th>
-              <th>Quantity</th>
-              <th>Selling Price</th>
-              <th>Expiry</th>
-              <th>Status</th>
-              <th>Action</th>
-            </tr>
-          </thead>
-          <tbody id="stockBody"></tbody>
-        </table>
-      </div>
-    </div>
+    </main>
   </div>
 
   <script type="module" src="script.js"></script>
