@@ -498,3 +498,9 @@ onSnapshot(
 
 fillMedicineList();
 renderStock();
+// ---------- OFFLINE: register service worker ----------
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(function (error) {
+    console.log("Service worker error:", error);
+  });
+}
