@@ -166,7 +166,39 @@
 
     </main>
   </div>
+<!-- EDIT BATCH WINDOW -->
+<div id="editModal" class="modal" hidden>
+  <div class="modal-box">
+    <h2>Edit stock</h2>
+    <p id="editTitle" class="edit-title"></p>
 
+    <div class="row">
+      <div>
+        <label>Selling Price (TSh)</label>
+        <input type="number" id="editSellPrice" min="0" placeholder="0">
+      </div>
+      <div>
+        <label>Buying Price (TSh)</label>
+        <input type="number" id="editBuyPrice" min="0" placeholder="0">
+      </div>
+    </div>
+
+    <div class="row">
+      <div>
+        <label>Quantity</label>
+        <input type="number" id="editQty" min="0" placeholder="0">
+      </div>
+      <div>
+        <label>Expiry Date</label>
+        <input type="date" id="editExpiry">
+      </div>
+    </div>
+
+    <button type="button" id="saveEditBtn">Save changes</button>
+    <button type="button" id="cancelEditBtn" class="cancel-btn">Cancel</button>
+    <p id="editMsg" class="msg"></p>
+  </div>
+</div>
   <script type="module" src="script.js"></script>
 </body>
 </html>
