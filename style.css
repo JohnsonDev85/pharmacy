@@ -365,3 +365,34 @@ td {
     gap: 0;
   }
 }
+/* ---------- ADD NEW MEDICINE ---------- */
+.link-btn {
+  width: auto;
+  margin-top: 8px;
+  padding: 4px 0;
+  background: transparent;
+  color: #0f766e;
+  font-size: 14px;
+  text-decoration: underline;
+}
+
+.link-btn:hover {
+  background: transparent;
+  color: #0c5f58;
+}
+
+.new-medicine-box {
+  margin-top: 10px;
+  padding: 12px;
+  background: #f2f7f6;
+  border-left: 4px solid #0f766e;
+  border-radius: 6px;
+}
+
+.new-medicine-box[hidden] {
+  display: none;
+}
+
+.new-medicine-box label {
+  margin-top: 0;
+}
