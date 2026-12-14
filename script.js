@@ -536,3 +536,131 @@ navButtons.forEach(function (btn) {
     showTab(btn.dataset.tab);
   });
 });
+// ---------- DASHBOARD AND ALERTS ----------
+const LOW_STOCK_LIMIT = 10;
+
+const statMedicines = document.getElementById("statMedicines");
+const statSales = document.getElementById("statSales");
+const statExpiring = document.getElementById("statExpiring");
+const statLow = document.getElementById("statLow");
+const alertsBox = document.getElementById("alerts");
+
+let dashBatches = [];
+let dashSales = [];
+
+function updateDashboard() {
+  // Total quantity of each medicine (only batches that are not expired)
+  const totals = {};
+  const expired = [];
+  const expiring = [];
+
+  dashBatches.forEach(function (b) {
+    if (b.qty <= 0) {
+      return;
+    }
+    const days = daysUntil(b.expiry);
+
+    if (days < 0) {
+      expired.push(b);
+      return;
+    }
+    if (days <= EXPIRY_WARNING_DAYS) {
+      expiring.push({ batch: b, days: days });
+    }
+    totals[b.medicine] = (totals[b.medicine] || 0) + b.qty;
+  });
+
+  // Medicines that were in stock but are now low
+  const low = [];
+  dashBatches.forEach(function (b) {
+    if (totals[b.medicine] === undefined) {
+      totals[b.medicine] = 0;
+    }
+  });
+  Object.keys(totals).forEach(function (name) {
+    if (totals[name] <= LOW_STOCK_LIMIT) {
+      low.push({ name: name, qty: totals[name] });
+    }
+  });
+
+  // Medicines available to sell
+  const inStock = Object.keys(totals).filter(function (name) {
+    return totals[name] > 0;
+  }).length;
+
+  // Today's sales
+  const todayText = new Date().toDateString();
+  let todayTotal = 0;
+  dashSales.forEach(function (s) {
+    if (new Date(s.soldAt).toDateString() === todayText) {
+      todayTotal += s.amount;
+    }
+  });
+
+  // Fill the four cards
+  statMedicines.textContent = inStock;
+  statSales.textContent = todayTotal.toLocaleString();
+  statExpiring.textContent = expiring.length;
+  statLow.textContent = low.length;
+
+  // Build the alerts
+  expiring.sort(function (a, b) {
+    return a.days - b.days;
+  });
+
+  let html = "";
+
+  if (expired.length > 0) {
+    html += '<div class="alert-section"><h3>Expired (remove from stock)</h3>';
+    expired.forEach(function (b) {
+      html +=
+        '<div class="alert-item expired">' + b.qty + " pcs of " + b.medicine +
+        " expired on " + b.expiry + "</div>";
+    });
+    html += "</div>";
+  }
+
+  if (expiring.length > 0) {
+    html += '<div class="alert-section"><h3>Expiring soon</h3>';
+    expiring.forEach(function (item) {
+      const dayText = item.days === 1 ? "1 day" : item.days + " days";
+      html +=
+        '<div class="alert-item soon">' + item.batch.qty + " pcs of " +
+        item.batch.medicine + " expire on " + item.batch.expiry +
+        " (" + dayText + " left)</div>";
+    });
+    html += "</div>";
+  }
+
+  if (low.length > 0) {
+    html += '<div class="alert-section"><h3>Low stock</h3>';
+    low.forEach(function (item) {
+      html +=
+        '<div class="alert-item low">' + item.name + ": only " + item.qty + " left</div>";
+    });
+    html += "</div>";
+  }
+
+  if (html === "") {
+    html = '<div class="alert-ok">All good. No alerts right now.</div>';
+  }
+
+  alertsBox.innerHTML = html;
+}
+
+// Listen to stock and sales (these also work offline)
+onSnapshot(batchesRef, function (snapshot) {
+  dashBatches = snapshot.docs.map(function (d) {
+    return d.data();
+  });
+  updateDashboard();
+});
+
+onSnapshot(salesRef, function (snapshot) {
+  dashSales = snapshot.docs.map(function (d) {
+    return d.data();
+  });
+  updateDashboard();
+});
+
+updateDashboard();
