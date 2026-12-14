@@ -93,6 +93,14 @@
           <label>Medicine (start typing the name)</label>
           <input type="text" id="medicine" list="medicineList" placeholder="e.g. Para..." autocomplete="off">
           <datalist id="medicineList"></datalist>
+          <button type="button" id="newMedicineToggle" class="link-btn">+ Medicine not in the list? Add it</button>
+
+<div id="newMedicineBox" class="new-medicine-box" hidden>
+  <label>New medicine name (include strength and form)</label>
+  <input type="text" id="newMedicineName" placeholder="e.g. Panadol Extra 500mg tablets" autocomplete="off">
+  <button type="button" id="saveMedicineBtn">Save medicine</button>
+  <p id="newMedicineMsg" class="msg"></p>
+</div>
 
           <div class="row">
             <div>
