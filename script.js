@@ -5,8 +5,9 @@ import {
   persistentMultipleTabManager,
   collection,
   doc,
-  addDoc,
+   addDoc,
   deleteDoc,
+  updateDoc,
   onSnapshot,
   writeBatch,
   increment
