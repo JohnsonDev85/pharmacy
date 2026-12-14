@@ -504,3 +504,35 @@ if ("serviceWorker" in navigator) {
     console.log("Service worker error:", error);
   });
 }
+// ---------- TABS (left menu) ----------
+const navButtons = document.querySelectorAll(".nav-btn");
+const tabPages = document.querySelectorAll(".tab-page");
+const pageTitle = document.getElementById("pageTitle");
+
+const tabTitles = {
+  dashboard: "Dashboard",
+  sell: "Sell Medicine",
+  stock: "Stock",
+  reports: "Reports",
+  settings: "Settings"
+};
+
+function showTab(name) {
+  // Show only the chosen page
+  tabPages.forEach(function (page) {
+    page.classList.toggle("active", page.id === "tab-" + name);
+  });
+
+  // Highlight the chosen menu button
+  navButtons.forEach(function (btn) {
+    btn.classList.toggle("active", btn.dataset.tab === name);
+  });
+
+  pageTitle.textContent = tabTitles[name];
+}
+
+navButtons.forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    showTab(btn.dataset.tab);
+  });
+});
