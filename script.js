@@ -5,7 +5,7 @@ import {
   persistentMultipleTabManager,
   collection,
   doc,
-   addDoc,
+  addDoc,
   deleteDoc,
   updateDoc,
   onSnapshot,
@@ -232,7 +232,10 @@ function renderStock() {
       "<td>" + b.sellPrice.toLocaleString() + "</td>" +
       "<td>" + b.expiry + "</td>" +
       '<td><span class="badge ' + status.css + '">' + status.text + "</span></td>" +
-      '<td><button class="delete-btn" data-id="' + b.id + '">Delete</button></td>';
+      '<td><div class="action-cell">' +
+      '<button class="edit-btn" data-id="' + b.id + '">Edit</button>' +
+      '<button class="delete-btn" data-id="' + b.id + '">Delete</button>' +
+      "</div></td>";
     stockBody.appendChild(row);
   });
 }
@@ -499,12 +502,14 @@ onSnapshot(
 
 fillMedicineList();
 renderStock();
+
 // ---------- OFFLINE: register service worker ----------
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js").catch(function (error) {
     console.log("Service worker error:", error);
   });
 }
+
 // ---------- TABS (left menu) ----------
 const navButtons = document.querySelectorAll(".nav-btn");
 const tabPages = document.querySelectorAll(".tab-page");
@@ -537,6 +542,7 @@ navButtons.forEach(function (btn) {
     showTab(btn.dataset.tab);
   });
 });
+
 // ---------- DASHBOARD AND ALERTS ----------
 const LOW_STOCK_LIMIT = 10;
 
@@ -665,6 +671,7 @@ onSnapshot(salesRef, function (snapshot) {
 });
 
 updateDashboard();
+
 // ---------- ADD NEW MEDICINE ----------
 const customMedicinesRef = collection(db, "customMedicines");
 
@@ -735,4 +742,98 @@ onSnapshot(customMedicinesRef, function (snapshot) {
     }
   });
   fillMedicineList();
+});
+
+// ---------- EDIT STOCK ----------
+const editModal = document.getElementById("editModal");
+const editTitle = document.getElementById("editTitle");
+const editSellPrice = document.getElementById("editSellPrice");
+const editBuyPrice = document.getElementById("editBuyPrice");
+const editQty = document.getElementById("editQty");
+const editExpiry = document.getElementById("editExpiry");
+const saveEditBtn = document.getElementById("saveEditBtn");
+const cancelEditBtn = document.getElementById("cancelEditBtn");
+const editMsg = document.getElementById("editMsg");
+
+let editingId = null;
+
+function openEdit(id) {
+  const batch = batches.find(function (b) {
+    return b.id === id;
+  });
+  if (!batch) {
+    return;
+  }
+
+  editingId = id;
+  editTitle.textContent = batch.medicine;
+  editSellPrice.value = batch.sellPrice;
+  editBuyPrice.value = batch.buyPrice;
+  editQty.value = batch.qty;
+  editExpiry.value = batch.expiry;
+  editMsg.textContent = "";
+  editModal.hidden = false;
+}
+
+function closeEdit() {
+  editModal.hidden = true;
+  editingId = null;
+}
+
+function saveEdit() {
+  const sellPrice = parseFloat(editSellPrice.value);
+  const buyPrice = parseFloat(editBuyPrice.value);
+  const qty = parseInt(editQty.value, 10);
+  const expiry = editExpiry.value;
+
+  if (isNaN(sellPrice) || isNaN(buyPrice) || sellPrice < 0 || buyPrice < 0) {
+    editMsg.textContent = "Please enter valid prices.";
+    editMsg.className = "msg error";
+    return;
+  }
+  if (isNaN(qty) || qty < 0) {
+    editMsg.textContent = "Please enter a valid quantity.";
+    editMsg.className = "msg error";
+    return;
+  }
+  if (!expiry) {
+    editMsg.textContent = "Please enter the expiry date.";
+    editMsg.className = "msg error";
+    return;
+  }
+
+  const batch = batches.find(function (b) {
+    return b.id === editingId;
+  });
+  const name = batch ? batch.medicine : "Stock";
+
+  // Save to Firestore (we do not wait, so it also works offline)
+  updateDoc(doc(db, "batches", editingId), {
+    sellPrice: sellPrice,
+    buyPrice: buyPrice,
+    qty: qty,
+    expiry: expiry
+  }).catch(function (error) {
+    showMessage("Could not update: " + error.message, "error");
+  });
+
+  closeEdit();
+  showMessage(name + " updated.", "ok");
+}
+
+// Click on the Edit button in the stock table
+stockBody.addEventListener("click", function (e) {
+  if (e.target.classList.contains("edit-btn")) {
+    openEdit(e.target.dataset.id);
+  }
+});
+
+saveEditBtn.addEventListener("click", saveEdit);
+cancelEditBtn.addEventListener("click", closeEdit);
+
+// Click outside the window to close it
+editModal.addEventListener("click", function (e) {
+  if (e.target === editModal) {
+    closeEdit();
+  }
 });
