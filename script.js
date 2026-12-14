@@ -664,3 +664,74 @@ onSnapshot(salesRef, function (snapshot) {
 });
 
 updateDashboard();
+// ---------- ADD NEW MEDICINE ----------
+const customMedicinesRef = collection(db, "customMedicines");
+
+const newMedicineToggle = document.getElementById("newMedicineToggle");
+const newMedicineBox = document.getElementById("newMedicineBox");
+const newMedicineName = document.getElementById("newMedicineName");
+const saveMedicineBtn = document.getElementById("saveMedicineBtn");
+const newMedicineMsg = document.getElementById("newMedicineMsg");
+
+function showNewMedicineMessage(text, type) {
+  newMedicineMsg.textContent = text;
+  newMedicineMsg.className = "msg " + type;
+}
+
+// Open or close the box
+newMedicineToggle.addEventListener("click", function () {
+  newMedicineBox.hidden = !newMedicineBox.hidden;
+  newMedicineMsg.textContent = "";
+  if (!newMedicineBox.hidden) {
+    newMedicineName.focus();
+  }
+});
+
+// Save the new medicine
+saveMedicineBtn.addEventListener("click", function () {
+  // Remove extra spaces
+  const name = newMedicineName.value.trim().replace(/\s+/g, " ");
+
+  if (name.length < 3) {
+    showNewMedicineMessage("Please type the medicine name.", "error");
+    return;
+  }
+
+  const exists = medicines.some(function (m) {
+    return m.toLowerCase() === name.toLowerCase();
+  });
+  if (exists) {
+    showNewMedicineMessage("This medicine is already in the list.", "error");
+    return;
+  }
+
+  // Save to Firestore (we do not wait, so it also works offline)
+  addDoc(customMedicinesRef, {
+    name: name,
+    createdAt: new Date().toISOString()
+  }).catch(function (error) {
+    showNewMedicineMessage("Could not save: " + error.message, "error");
+  });
+
+  showNewMedicineMessage(name + " saved.", "ok");
+
+  // Put the new name in the Add Stock box, so you can continue
+  medicineInput.value = name;
+  newMedicineName.value = "";
+  newMedicineBox.hidden = true;
+  qtyInput.focus();
+});
+
+// Add saved medicines to the main list (runs at start and when a new one is saved)
+onSnapshot(customMedicinesRef, function (snapshot) {
+  snapshot.docs.forEach(function (d) {
+    const name = d.data().name;
+    const exists = medicines.some(function (m) {
+      return m.toLowerCase() === name.toLowerCase();
+    });
+    if (!exists) {
+      medicines.push(name);
+    }
+  });
+  fillMedicineList();
+});
