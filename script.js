@@ -883,6 +883,7 @@ function updateReports() {
   let total = 0;
   let cost = 0;
   let missingCost = 0;
+  const byMedicine = {};
 
   reportSales.forEach(function (s) {
     if (!inPeriod(s.soldAt, reportPeriod.value)) {
@@ -892,12 +893,21 @@ function updateReports() {
     count = count + 1;
     total = total + s.amount;
 
+    // Start a line for this medicine if it is new
+    if (!byMedicine[s.medicine]) {
+      byMedicine[s.medicine] = { qty: 0, sales: 0, cost: 0 };
+    }
+    byMedicine[s.medicine].qty += s.qty;
+    byMedicine[s.medicine].sales += s.amount;
+
     (s.items || []).forEach(function (item) {
       if (typeof item.buyPrice !== "number") {
         missingCost = missingCost + 1;
         return;
       }
-      cost = cost + item.qty * item.buyPrice;
+      const itemCost = item.qty * item.buyPrice;
+      cost = cost + itemCost;
+      byMedicine[s.medicine].cost += itemCost;
     });
   });
 
@@ -914,6 +924,29 @@ function updateReports() {
     repNote.textContent = "";
     repNote.className = "msg";
   }
+
+  // Medicine table: the best sellers come first
+  const names = Object.keys(byMedicine).sort(function (a, b) {
+    return byMedicine[b].qty - byMedicine[a].qty;
+  });
+
+  repBody.innerHTML = "";
+
+  if (names.length === 0) {
+    repBody.innerHTML = '<tr><td colspan="4">No sales in this period.</td></tr>';
+    return;
+  }
+
+  names.forEach(function (name) {
+    const m = byMedicine[name];
+    const row = document.createElement("tr");
+    row.innerHTML =
+      "<td>" + name + "</td>" +
+      "<td>" + m.qty + "</td>" +
+      "<td>" + m.sales.toLocaleString() + "</td>" +
+      "<td>" + (m.sales - m.cost).toLocaleString() + "</td>";
+    repBody.appendChild(row);
+  });
 }
 
 // Listen to sales (also works offline)
