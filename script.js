@@ -844,6 +844,7 @@ const repSales = document.getElementById("repSales");
 const repCost = document.getElementById("repCost");
 const repProfit = document.getElementById("repProfit");
 const repNote = document.getElementById("repNote");
+const repBody = document.getElementById("repBody");
 
 let reportSales = [];
 
