@@ -1,6 +1,6 @@
 {
-  "name": "Pharmacy System",
-  "short_name": "Pharmacy",
+  "name": "PharmaSmart",
+  "short_name": "PharmaSmart",
   "description": "Pharmacy stock and sales system",
   "start_url": "./",
   "scope": "./",
