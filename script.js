@@ -948,18 +948,26 @@ function startListening() {
     )
   );
 
-  // Sales (used by Dashboard and Reports)
-  stopListeners.push(
-    onSnapshot(salesRef, function (snapshot) {
-      const list = snapshot.docs.map(function (d) {
-        return d.data();
-      });
-      dashSales = list;
-      reportSales = list;
-      updateDashboard();
-      updateReports();
-    })
-  );
+   // Sales (used by Dashboard and Reports). Only the manager reads them.
+  if (userRole === "manager") {
+    stopListeners.push(
+      onSnapshot(
+        salesRef,
+        function (snapshot) {
+          const list = snapshot.docs.map(function (d) {
+            return d.data();
+          });
+          dashSales = list;
+          reportSales = list;
+          updateDashboard();
+          updateReports();
+        },
+        function (error) {
+          console.log("Could not load sales:", error.message);
+        }
+      )
+    );
+  }
 
   // Medicines added by this shop
   stopListeners.push(
