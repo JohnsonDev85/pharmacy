@@ -837,3 +837,90 @@ editModal.addEventListener("click", function (e) {
     closeEdit();
   }
 });
+// ---------- REPORTS ----------
+const reportPeriod = document.getElementById("reportPeriod");
+const repCount = document.getElementById("repCount");
+const repSales = document.getElementById("repSales");
+const repCost = document.getElementById("repCost");
+const repProfit = document.getElementById("repProfit");
+const repNote = document.getElementById("repNote");
+
+let reportSales = [];
+
+// Is this sale inside the chosen period?
+function inPeriod(dateString, period) {
+  if (period === "all") {
+    return true;
+  }
+
+  const date = new Date(dateString);
+  const now = new Date();
+
+  if (period === "today") {
+    return date.toDateString() === now.toDateString();
+  }
+
+  if (period === "week") {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - 6);
+    return date >= start;
+  }
+
+  if (period === "month") {
+    return (
+      date.getMonth() === now.getMonth() &&
+      date.getFullYear() === now.getFullYear()
+    );
+  }
+
+  return true;
+}
+
+function updateReports() {
+  let count = 0;
+  let total = 0;
+  let cost = 0;
+  let missingCost = 0;
+
+  reportSales.forEach(function (s) {
+    if (!inPeriod(s.soldAt, reportPeriod.value)) {
+      return;
+    }
+
+    count = count + 1;
+    total = total + s.amount;
+
+    (s.items || []).forEach(function (item) {
+      if (typeof item.buyPrice !== "number") {
+        missingCost = missingCost + 1;
+        return;
+      }
+      cost = cost + item.qty * item.buyPrice;
+    });
+  });
+
+  repCount.textContent = count;
+  repSales.textContent = total.toLocaleString();
+  repCost.textContent = cost.toLocaleString();
+  repProfit.textContent = (total - cost).toLocaleString();
+
+  if (missingCost > 0) {
+    repNote.textContent =
+      "Some old sales have no buying price, so profit may look higher than it is.";
+    repNote.className = "msg error";
+  } else {
+    repNote.textContent = "";
+    repNote.className = "msg";
+  }
+}
+
+// Listen to sales (also works offline)
+onSnapshot(salesRef, function (snapshot) {
+  reportSales = snapshot.docs.map(function (d) {
+    return d.data();
+  });
+  updateReports();
+});
+
+reportPeriod.addEventListener("change", updateReports);
