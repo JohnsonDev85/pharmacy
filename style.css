@@ -465,3 +465,55 @@ td {
   border-radius: 6px;
   background: #fff;
 }
+/* ---------- LOGIN AND REGISTER SCREEN ---------- */
+.auth-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  padding: 16px;
+  overflow-y: auto;
+  background: linear-gradient(135deg, #0E6672, #051F2A);
+}
+
+.auth-screen[hidden] {
+  display: none;
+}
+
+.auth-box {
+  width: 100%;
+  max-width: 380px;
+  margin: auto;
+  padding: 24px;
+  background: #ffffff;
+  border-radius: 14px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+}
+
+.auth-logo {
+  text-align: center;
+  font-size: 40px;
+}
+
+.auth-title {
+  margin: 4px 0 16px;
+  text-align: center;
+  font-size: 24px;
+  color: #0E6672;
+}
+
+.auth-box h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+}
+
+.auth-box h3 {
+  margin: 16px 0 0;
+  font-size: 14px;
+  color: #0E6672;
+}
+
+.auth-box input {
+  width: 100%;
+  box-sizing: border-box;
+}
