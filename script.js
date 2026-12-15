@@ -251,10 +251,12 @@ function renderStock() {
       "<td>" + b.sellPrice.toLocaleString() + "</td>" +
       "<td>" + b.expiry + "</td>" +
       '<td><span class="badge ' + status.css + '">' + status.text + "</span></td>" +
-      '<td><div class="action-cell">' +
-      '<button class="edit-btn" data-id="' + b.id + '">Edit</button>' +
-      '<button class="delete-btn" data-id="' + b.id + '">Delete</button>' +
-      "</div></td>";
+            (userRole === "manager"
+        ? '<td><div class="action-cell">' +
+          '<button class="edit-btn" data-id="' + b.id + '">Edit</button>' +
+          '<button class="delete-btn" data-id="' + b.id + '">Delete</button>' +
+          "</div></td>"
+        : "<td></td>");
     stockBody.appendChild(row);
   });
 }
@@ -997,7 +999,23 @@ function stopListening() {
   updateDashboard();
   updateReports();
 }
+// Show only what this user's role is allowed to see
+function applyRole() {
+  const isManager = userRole === "manager";
 
+  // Menu: the seller sees only Sell and Stock
+  navButtons.forEach(function (btn) {
+    const tab = btn.dataset.tab;
+    const allowed = isManager || tab === "sell" || tab === "stock";
+    btn.style.display = allowed ? "" : "none";
+  });
+
+  // Stock page: only the manager can add new stock
+  const addStockCard = document.querySelector("#tab-stock .card");
+  if (addStockCard) {
+    addStockCard.style.display = isManager ? "" : "none";
+  }
+}
 const PROFILE_KEY = "pharmasmart-profile";
 
 // Open the shop of this user: set the data paths, show the name, start reading
@@ -1023,7 +1041,8 @@ function openShop(profile) {
   }
   document.title = profile.shopName + " - PharmaSmart";
 
-  showTab("dashboard");
+    applyRole();
+  showTab(userRole === "manager" ? "dashboard" : "sell");
   startListening();
 }
 
