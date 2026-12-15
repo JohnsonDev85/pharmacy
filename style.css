@@ -517,3 +517,22 @@ td {
   width: 100%;
   box-sizing: border-box;
 }
+/* ---------- TOP BAR WITH LOG OUT BUTTON ---------- */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.logout-btn {
+  width: auto;
+  margin: 0;
+  padding: 8px 14px;
+  font-size: 14px;
+  background: #ffffff;
+  color: #0E6672;
+  border: 1px solid #0E6672;
+  border-radius: 6px;
+  cursor: pointer;
+}
