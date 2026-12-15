@@ -8,6 +8,7 @@ import {
   addDoc,
   deleteDoc,
   updateDoc,
+  getDoc,
   onSnapshot,
   writeBatch,
   increment
@@ -39,11 +40,15 @@ const db = initializeFirestore(app, {
   })
 });
 
-// TEMPORARY shop id. Later it will come from the logged-in user.
-const SHOP_ID = "test-shop";
+// These are set after login, from the shop of the logged-in user
+let SHOP_ID = null;
+let userRole = null;
+let batchesRef = null;
+let salesRef = null;
+let customMedicinesRef = null;
 
-const batchesRef = collection(db, "shops", SHOP_ID, "batches");
-const salesRef = collection(db, "shops", SHOP_ID, "sales");
+// Functions that stop the live listeners (used when someone logs out)
+let stopListeners = [];
 
 // Starter medicine list (NOT the official TMDA list)
 const medicines = [
@@ -171,7 +176,10 @@ const medicines = [
   "Lidocaine 2% injection"
 ];
 
-// Stock batches. They are loaded from Firestore (see the listener below)
+// How many medicines are in the starter list (shop medicines are added after these)
+const BASE_MEDICINE_COUNT = medicines.length;
+
+// Stock batches. They are loaded from Firestore after login
 let batches = [];
 
 // Warn when a batch expires within this many days
@@ -494,23 +502,6 @@ function sellMedicine() {
 sellBtn.addEventListener("click", sellMedicine);
 addBtn.addEventListener("click", addStock);
 
-// ---------- LIVE DATA FROM FIRESTORE ----------
-// This runs at the start and every time the stock changes (also offline)
-onSnapshot(
-  batchesRef,
-  function (snapshot) {
-    batches = snapshot.docs.map(function (d) {
-      return Object.assign({ id: d.id }, d.data());
-    });
-    renderStock();
-    fillSaleList();
-    showSaleInfo();
-  },
-  function (error) {
-    showMessage("Could not load stock: " + error.message, "error");
-  }
-);
-
 fillMedicineList();
 renderStock();
 
@@ -666,26 +657,9 @@ function updateDashboard() {
   alertsBox.innerHTML = html;
 }
 
-// Listen to stock and sales (these also work offline)
-onSnapshot(batchesRef, function (snapshot) {
-  dashBatches = snapshot.docs.map(function (d) {
-    return d.data();
-  });
-  updateDashboard();
-});
-
-onSnapshot(salesRef, function (snapshot) {
-  dashSales = snapshot.docs.map(function (d) {
-    return d.data();
-  });
-  updateDashboard();
-});
-
 updateDashboard();
 
 // ---------- ADD NEW MEDICINE ----------
-const customMedicinesRef = collection(db, "shops", SHOP_ID, "customMedicines");
-
 const newMedicineToggle = document.getElementById("newMedicineToggle");
 const newMedicineBox = document.getElementById("newMedicineBox");
 const newMedicineName = document.getElementById("newMedicineName");
@@ -739,20 +713,6 @@ saveMedicineBtn.addEventListener("click", function () {
   newMedicineName.value = "";
   newMedicineBox.hidden = true;
   qtyInput.focus();
-});
-
-// Add saved medicines to the main list (runs at start and when a new one is saved)
-onSnapshot(customMedicinesRef, function (snapshot) {
-  snapshot.docs.forEach(function (d) {
-    const name = d.data().name;
-    const exists = medicines.some(function (m) {
-      return m.toLowerCase() === name.toLowerCase();
-    });
-    if (!exists) {
-      medicines.push(name);
-    }
-  });
-  fillMedicineList();
 });
 
 // ---------- EDIT STOCK ----------
@@ -961,15 +921,165 @@ function updateReports() {
   });
 }
 
-// Listen to sales (also works offline)
-onSnapshot(salesRef, function (snapshot) {
-  reportSales = snapshot.docs.map(function (d) {
-    return d.data();
-  });
-  updateReports();
-});
-
 reportPeriod.addEventListener("change", updateReports);
+
+// ---------- SHOP DATA: START AND STOP ----------
+// Start reading the data of the logged-in user's shop
+function startListening() {
+  // Stock (used by Stock, Sell and Dashboard)
+  stopListeners.push(
+    onSnapshot(
+      batchesRef,
+      function (snapshot) {
+        batches = snapshot.docs.map(function (d) {
+          return Object.assign({ id: d.id }, d.data());
+        });
+        dashBatches = batches;
+        renderStock();
+        fillSaleList();
+        showSaleInfo();
+        updateDashboard();
+      },
+      function (error) {
+        showMessage("Could not load stock: " + error.message, "error");
+      }
+    )
+  );
+
+  // Sales (used by Dashboard and Reports)
+  stopListeners.push(
+    onSnapshot(salesRef, function (snapshot) {
+      const list = snapshot.docs.map(function (d) {
+        return d.data();
+      });
+      dashSales = list;
+      reportSales = list;
+      updateDashboard();
+      updateReports();
+    })
+  );
+
+  // Medicines added by this shop
+  stopListeners.push(
+    onSnapshot(customMedicinesRef, function (snapshot) {
+      snapshot.docs.forEach(function (d) {
+        const name = d.data().name;
+        const exists = medicines.some(function (m) {
+          return m.toLowerCase() === name.toLowerCase();
+        });
+        if (!exists) {
+          medicines.push(name);
+        }
+      });
+      fillMedicineList();
+    })
+  );
+}
+
+// Stop reading and clear the screen (used when someone logs out)
+function stopListening() {
+  stopListeners.forEach(function (stop) {
+    stop();
+  });
+  stopListeners = [];
+
+  batches = [];
+  dashBatches = [];
+  dashSales = [];
+  reportSales = [];
+
+  // Remove medicines that belonged to the previous shop
+  medicines.length = BASE_MEDICINE_COUNT;
+
+  fillMedicineList();
+  renderStock();
+  fillSaleList();
+  updateDashboard();
+  updateReports();
+}
+
+const PROFILE_KEY = "pharmasmart-profile";
+
+// Open the shop of this user: set the data paths, show the name, start reading
+function openShop(profile) {
+  stopListening();
+
+  SHOP_ID = profile.shopId;
+  userRole = profile.role;
+
+  batchesRef = collection(db, "shops", SHOP_ID, "batches");
+  salesRef = collection(db, "shops", SHOP_ID, "sales");
+  customMedicinesRef = collection(db, "shops", SHOP_ID, "customMedicines");
+
+  // Keep a copy on this device, so the app can also open without internet
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+  } catch (e) {}
+
+  // Show the shop name
+  const brandLabel = document.querySelector(".brand .label");
+  if (brandLabel) {
+    brandLabel.textContent = profile.shopName;
+  }
+  document.title = profile.shopName + " - PharmaSmart";
+
+  showTab("dashboard");
+  startListening();
+}
+
+// Close the shop (used when someone logs out)
+function closeShop() {
+  stopListening();
+
+  SHOP_ID = null;
+  userRole = null;
+  batchesRef = null;
+  salesRef = null;
+  customMedicinesRef = null;
+
+  const brandLabel = document.querySelector(".brand .label");
+  if (brandLabel) {
+    brandLabel.textContent = "PharmaSmart";
+  }
+  document.title = "PharmaSmart";
+}
+
+// Read the user's profile (shop, role) and the shop name
+async function loadProfile(user) {
+  try {
+    const userSnap = await getDoc(doc(db, "users", user.uid));
+    if (!userSnap.exists()) {
+      return null;
+    }
+
+    const data = userSnap.data();
+    let shopName = "PharmaSmart";
+
+    try {
+      const shopSnap = await getDoc(doc(db, "shops", data.shopId));
+      if (shopSnap.exists()) {
+        shopName = shopSnap.data().name;
+      }
+    } catch (e) {}
+
+    return {
+      uid: user.uid,
+      username: data.username,
+      shopId: data.shopId,
+      role: data.role,
+      shopName: shopName
+    };
+  } catch (error) {
+    // Maybe there is no internet: use the copy saved on this device
+    try {
+      const saved = JSON.parse(localStorage.getItem(PROFILE_KEY));
+      if (saved && saved.uid === user.uid) {
+        return saved;
+      }
+    } catch (e) {}
+    throw error;
+  }
+}
 
 // ---------- LOGIN / REGISTER ----------
 const authScreen = document.getElementById("authScreen");
@@ -1120,7 +1230,7 @@ registerBtn.addEventListener("click", async function () {
   showAuthMessage(registerMsg, "Registering your shop...", "ok");
 
   let managerCred = null;
-  let success = false;
+  let newProfile = null;
 
   try {
     // 1) Manager account (the manager is logged in automatically)
@@ -1189,7 +1299,14 @@ registerBtn.addEventListener("click", async function () {
     });
 
     await wb.commit();
-    success = true;
+
+    newProfile = {
+      uid: managerCred.user.uid,
+      username: managerUser,
+      shopId: shopRef.id,
+      role: "manager",
+      shopName: shopName
+    };
   } catch (error) {
     showAuthMessage(registerMsg, error.userMessage || authErrorText(error), "error");
 
@@ -1202,13 +1319,15 @@ registerBtn.addEventListener("click", async function () {
     registerBtn.disabled = false;
   }
 
-  if (success) {
+  if (newProfile) {
     regShopName.value = "";
     regManagerUser.value = "";
     regManagerPass.value = "";
     regSellerUser.value = "";
     regSellerPass.value = "";
     showAuthMessage(registerMsg, "", "");
+
+    openShop(newProfile);
     authScreen.hidden = true;
   }
 });
@@ -1223,9 +1342,32 @@ if (logoutBtn) {
 
 // ----- SHOW OR HIDE THE LOGIN SCREEN -----
 // Runs when the page opens and every time someone logs in or out
-onAuthStateChanged(auth, function (user) {
+onAuthStateChanged(auth, async function (user) {
   if (registering) {
     return;
   }
-  authScreen.hidden = !!user;
+
+  // Nobody is logged in: clear the data and show the login screen
+  if (!user) {
+    closeShop();
+    authScreen.hidden = false;
+    return;
+  }
+
+  // Someone is logged in: find their shop and open it
+  try {
+    const profile = await loadProfile(user);
+
+    if (!profile) {
+      showAuthMessage(loginMsg, "This account is not linked to a shop.", "error");
+      await signOut(auth);
+      return;
+    }
+
+    openShop(profile);
+    authScreen.hidden = true;
+  } catch (error) {
+    showAuthMessage(loginMsg, "Could not open your shop: " + error.message, "error");
+    await signOut(auth);
+  }
 });
