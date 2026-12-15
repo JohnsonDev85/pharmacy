@@ -962,3 +962,25 @@ onSnapshot(salesRef, function (snapshot) {
 });
 
 reportPeriod.addEventListener("change", updateReports);
+// ---------- LOGIN / REGISTER SCREEN (design only for now) ----------
+const authScreen = document.getElementById("authScreen");
+const loginForm = document.getElementById("loginForm");
+const registerForm = document.getElementById("registerForm");
+const showRegisterBtn = document.getElementById("showRegister");
+const showLoginBtn = document.getElementById("showLogin");
+
+// Switch between the two forms
+showRegisterBtn.addEventListener("click", function () {
+  loginForm.hidden = true;
+  registerForm.hidden = false;
+});
+
+showLoginBtn.addEventListener("click", function () {
+  registerForm.hidden = true;
+  loginForm.hidden = false;
+});
+
+// TEMPORARY: to preview this screen, add #auth at the end of the page address
+if (location.hash === "#auth") {
+  authScreen.hidden = false;
+}
