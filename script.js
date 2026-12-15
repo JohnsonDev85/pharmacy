@@ -31,8 +31,11 @@ const db = initializeFirestore(app, {
   })
 });
 
-const batchesRef = collection(db, "batches");
-const salesRef = collection(db, "sales");
+// TEMPORARY shop id. Later it will come from the logged-in user.
+const SHOP_ID = "test-shop";
+
+const batchesRef = collection(db, "shops", SHOP_ID, "batches");
+const salesRef = collection(db, "shops", SHOP_ID, "sales");
 
 // Starter medicine list (NOT the official TMDA list)
 const medicines = [
@@ -310,7 +313,7 @@ function deleteBatch(id) {
     return;
   }
 
-  deleteDoc(doc(db, "batches", id)).catch(function (error) {
+  deleteDoc(doc(batchesRef, id)).catch(function (error) {
     showMessage("Could not delete: " + error.message, "error");
   });
 
@@ -445,7 +448,7 @@ function sellMedicine() {
     amount = amount + take * b.sellPrice;
 
     // increment() keeps the count correct even when two devices sell offline
-    wb.update(doc(db, "batches", b.id), { qty: increment(-take) });
+    wb.update(doc(batchesRef, b.id), { qty: increment(-take) });
 
     items.push({
       batchId: b.id,
@@ -673,7 +676,7 @@ onSnapshot(salesRef, function (snapshot) {
 updateDashboard();
 
 // ---------- ADD NEW MEDICINE ----------
-const customMedicinesRef = collection(db, "customMedicines");
+const customMedicinesRef = collection(db, "shops", SHOP_ID, "customMedicines");
 
 const newMedicineToggle = document.getElementById("newMedicineToggle");
 const newMedicineBox = document.getElementById("newMedicineBox");
@@ -808,7 +811,7 @@ function saveEdit() {
   const name = batch ? batch.medicine : "Stock";
 
   // Save to Firestore (we do not wait, so it also works offline)
-  updateDoc(doc(db, "batches", editingId), {
+  updateDoc(doc(batchesRef, editingId), {
     sellPrice: sellPrice,
     buyPrice: buyPrice,
     qty: qty,
@@ -837,6 +840,7 @@ editModal.addEventListener("click", function (e) {
     closeEdit();
   }
 });
+
 // ---------- REPORTS ----------
 const reportPeriod = document.getElementById("reportPeriod");
 const repCount = document.getElementById("repCount");
