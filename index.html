@@ -10,7 +10,54 @@
   <link rel="apple-touch-icon" href="icon-192.png">
 </head>
 <body>
+  <!-- LOGIN AND REGISTER SCREEN -->
+  <div id="authScreen" class="auth-screen" hidden>
+    <div class="auth-box">
+      <div class="auth-logo">💊</div>
+      <h1 class="auth-title">PharmaSmart</h1>
 
+      <!-- Login form -->
+      <div id="loginForm">
+        <h2>Log in</h2>
+
+        <label>Username</label>
+        <input type="text" id="loginUsername" autocomplete="username" autocapitalize="none">
+
+        <label>Password</label>
+        <input type="password" id="loginPassword" autocomplete="current-password">
+
+        <button type="button" id="loginBtn">Log in</button>
+        <p id="loginMsg" class="msg"></p>
+
+        <button type="button" id="showRegister" class="link-btn">New shop? Register your shop</button>
+      </div>
+
+      <!-- Register shop form -->
+      <div id="registerForm" hidden>
+        <h2>Register your shop</h2>
+
+        <label>Shop name</label>
+        <input type="text" id="regShopName" autocomplete="off">
+
+        <h3>Manager account</h3>
+        <label>Manager username</label>
+        <input type="text" id="regManagerUser" autocomplete="off" autocapitalize="none">
+        <label>Manager password</label>
+        <input type="password" id="regManagerPass" autocomplete="new-password">
+
+        <h3>Seller account</h3>
+        <label>Seller username</label>
+        <input type="text" id="regSellerUser" autocomplete="off" autocapitalize="none">
+        <label>Seller password</label>
+        <input type="password" id="regSellerPass" autocomplete="new-password">
+
+        <button type="button" id="registerBtn">Register shop</button>
+        <p id="registerMsg" class="msg"></p>
+
+        <button type="button" id="showLogin" class="link-btn">Already registered? Log in</button>
+      </div>
+    </div>
+  </div>
   <div class="app">
 
     <!-- LEFT MENU -->
