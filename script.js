@@ -12,6 +12,13 @@ import {
   writeBatch,
   increment
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {
+  getAuth,
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCwPWkOqyE10QbuEtM9oakPDfG5o_o775w",
@@ -23,6 +30,7 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
 
 // Offline support: data is saved on the device and synced when internet returns
 const db = initializeFirestore(app, {
@@ -962,12 +970,34 @@ onSnapshot(salesRef, function (snapshot) {
 });
 
 reportPeriod.addEventListener("change", updateReports);
-// ---------- LOGIN / REGISTER SCREEN (design only for now) ----------
+
+// ---------- LOGIN / REGISTER ----------
 const authScreen = document.getElementById("authScreen");
 const loginForm = document.getElementById("loginForm");
 const registerForm = document.getElementById("registerForm");
 const showRegisterBtn = document.getElementById("showRegister");
 const showLoginBtn = document.getElementById("showLogin");
+
+const loginUsername = document.getElementById("loginUsername");
+const loginPassword = document.getElementById("loginPassword");
+const loginBtn = document.getElementById("loginBtn");
+const loginMsg = document.getElementById("loginMsg");
+
+const regShopName = document.getElementById("regShopName");
+const regManagerUser = document.getElementById("regManagerUser");
+const regManagerPass = document.getElementById("regManagerPass");
+const regSellerUser = document.getElementById("regSellerUser");
+const regSellerPass = document.getElementById("regSellerPass");
+const registerBtn = document.getElementById("registerBtn");
+const registerMsg = document.getElementById("registerMsg");
+
+// True while a shop is being registered (so the screen does not close too early)
+let registering = false;
+
+function showAuthMessage(element, text, type) {
+  element.textContent = text;
+  element.className = "msg " + type;
+}
 
 // Switch between the two forms
 showRegisterBtn.addEventListener("click", function () {
@@ -980,7 +1010,222 @@ showLoginBtn.addEventListener("click", function () {
   loginForm.hidden = false;
 });
 
-// TEMPORARY: to preview this screen, add #auth at the end of the page address
-if (location.hash === "#auth") {
-  authScreen.hidden = false;
+// Firebase needs an email, so we make a hidden one from the username
+function usernameToEmail(username) {
+  return username.trim().toLowerCase() + "@pharmasmart.app";
 }
+
+// Username rules: 3 to 20 characters, only letters, numbers, - and _
+function isValidUsername(username) {
+  return /^[a-z0-9_-]{3,20}$/.test(username.trim().toLowerCase());
+}
+
+// Make an error that already has a message for the user
+function userError(text) {
+  const e = new Error(text);
+  e.userMessage = text;
+  return e;
+}
+
+// Turn Firebase errors into simple messages
+function authErrorText(error) {
+  const code = error.code || "";
+
+  if (code === "auth/email-already-in-use") {
+    return "This username is already taken. Please choose another one.";
+  }
+  if (code === "auth/weak-password") {
+    return "Password is too short. Use at least 6 characters.";
+  }
+  if (
+    code === "auth/invalid-credential" ||
+    code === "auth/user-not-found" ||
+    code === "auth/wrong-password"
+  ) {
+    return "Wrong username or password.";
+  }
+  if (code === "auth/network-request-failed") {
+    return "No internet. Please connect and try again.";
+  }
+  if (code === "auth/too-many-requests") {
+    return "Too many attempts. Please wait a few minutes and try again.";
+  }
+  return "Something went wrong: " + error.message;
+}
+
+// ----- LOGIN -----
+loginBtn.addEventListener("click", function () {
+  const username = loginUsername.value;
+  const password = loginPassword.value;
+
+  if (!isValidUsername(username) || !password) {
+    showAuthMessage(loginMsg, "Please enter your username and password.", "error");
+    return;
+  }
+
+  loginBtn.disabled = true;
+  showAuthMessage(loginMsg, "Logging in...", "ok");
+
+  signInWithEmailAndPassword(auth, usernameToEmail(username), password)
+    .then(function () {
+      loginPassword.value = "";
+      showAuthMessage(loginMsg, "", "");
+    })
+    .catch(function (error) {
+      showAuthMessage(loginMsg, authErrorText(error), "error");
+    })
+    .finally(function () {
+      loginBtn.disabled = false;
+    });
+});
+
+// ----- REGISTER A NEW SHOP -----
+registerBtn.addEventListener("click", async function () {
+  const shopName = regShopName.value.trim().replace(/\s+/g, " ");
+  const managerUser = regManagerUser.value.trim().toLowerCase();
+  const managerPass = regManagerPass.value;
+  const sellerUser = regSellerUser.value.trim().toLowerCase();
+  const sellerPass = regSellerPass.value;
+
+  const nameRule =
+    "must have 3 to 20 characters: letters, numbers, - or _ (no spaces).";
+
+  if (shopName.length < 2) {
+    showAuthMessage(registerMsg, "Please type the shop name.", "error");
+    return;
+  }
+  if (!isValidUsername(managerUser)) {
+    showAuthMessage(registerMsg, "Manager username " + nameRule, "error");
+    return;
+  }
+  if (managerPass.length < 6) {
+    showAuthMessage(registerMsg, "Manager password must have at least 6 characters.", "error");
+    return;
+  }
+  if (!isValidUsername(sellerUser)) {
+    showAuthMessage(registerMsg, "Seller username " + nameRule, "error");
+    return;
+  }
+  if (sellerPass.length < 6) {
+    showAuthMessage(registerMsg, "Seller password must have at least 6 characters.", "error");
+    return;
+  }
+  if (managerUser === sellerUser) {
+    showAuthMessage(registerMsg, "Manager and seller usernames must be different.", "error");
+    return;
+  }
+
+  registerBtn.disabled = true;
+  registering = true;
+  showAuthMessage(registerMsg, "Registering your shop...", "ok");
+
+  let managerCred = null;
+  let success = false;
+
+  try {
+    // 1) Manager account (the manager is logged in automatically)
+    try {
+      managerCred = await createUserWithEmailAndPassword(
+        auth,
+        usernameToEmail(managerUser),
+        managerPass
+      );
+    } catch (error) {
+      if (error.code === "auth/email-already-in-use") {
+        throw userError(
+          'The manager username "' + managerUser + '" is already taken. Please choose another one.'
+        );
+      }
+      throw error;
+    }
+
+    // 2) Seller account, made with a second connection so the manager stays logged in
+    let sellerUid = null;
+    const helperApp = initializeApp(firebaseConfig, "helper-" + Date.now());
+    const helperAuth = getAuth(helperApp);
+
+    try {
+      const sellerCred = await createUserWithEmailAndPassword(
+        helperAuth,
+        usernameToEmail(sellerUser),
+        sellerPass
+      );
+      sellerUid = sellerCred.user.uid;
+      await signOut(helperAuth);
+    } catch (error) {
+      // Undo the manager account, so nothing is left half done
+      await managerCred.user.delete().catch(function () {});
+      managerCred = null;
+
+      if (error.code === "auth/email-already-in-use") {
+        throw userError(
+          'The seller username "' + sellerUser + '" is already taken. Please choose another one.'
+        );
+      }
+      throw error;
+    }
+
+    // 3) Save the shop and both users in Firestore
+    const shopRef = doc(collection(db, "shops"));
+    const now = new Date().toISOString();
+    const wb = writeBatch(db);
+
+    wb.set(shopRef, {
+      name: shopName,
+      ownerUid: managerCred.user.uid,
+      createdAt: now
+    });
+    wb.set(doc(db, "users", managerCred.user.uid), {
+      username: managerUser,
+      shopId: shopRef.id,
+      role: "manager",
+      createdAt: now
+    });
+    wb.set(doc(db, "users", sellerUid), {
+      username: sellerUser,
+      shopId: shopRef.id,
+      role: "seller",
+      createdAt: now
+    });
+
+    await wb.commit();
+    success = true;
+  } catch (error) {
+    showAuthMessage(registerMsg, error.userMessage || authErrorText(error), "error");
+
+    // If someone is still logged in after a failure, log them out
+    if (auth.currentUser) {
+      await signOut(auth).catch(function () {});
+    }
+  } finally {
+    registering = false;
+    registerBtn.disabled = false;
+  }
+
+  if (success) {
+    regShopName.value = "";
+    regManagerUser.value = "";
+    regManagerPass.value = "";
+    regSellerUser.value = "";
+    regSellerPass.value = "";
+    showAuthMessage(registerMsg, "", "");
+    authScreen.hidden = true;
+  }
+});
+
+// ----- LOG OUT (button in Settings) -----
+const logoutBtn = document.getElementById("logoutBtn");
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", function () {
+    signOut(auth);
+  });
+}
+
+// ----- SHOW OR HIDE THE LOGIN SCREEN -----
+// Runs when the page opens and every time someone logs in or out
+onAuthStateChanged(auth, function (user) {
+  if (registering) {
+    return;
+  }
+  authScreen.hidden = !!user;
+});
