@@ -8,7 +8,7 @@ self.addEventListener("install", function (event) {
       return cache.addAll(APP_FILES);
     })
   );
-  self.skipWaiting();
+  self.skipWaiting(); 
 });
 
 // Activate: remove old caches
