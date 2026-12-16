@@ -526,6 +526,7 @@ function completeSale() {
   const wb = writeBatch(db);
   const soldAt = new Date().toISOString();
   const receiptNo = "R" + Date.now().toString().slice(-8);
+    const lines = [];
   let total = 0;
 
   for (const c of cart) {
@@ -551,6 +552,7 @@ function completeSale() {
     });
 
     total += plan.amount;
+        lines.push({ medicine: c.medicine, qty: c.qty, amount: plan.amount });
   }
 
   // We do not wait, so it also works offline
@@ -561,8 +563,43 @@ function completeSale() {
   cart = [];
   renderCart();
   showSaleMessage("Sale complete (" + receiptNo + "). Total: TSh " + total.toLocaleString(), "ok");
+    showReceipt(receiptNo, soldAt, lines, total);
+}
+// ---------- RECEIPT ----------
+const receiptModal = document.getElementById("receiptModal");
+const receiptArea = document.getElementById("receiptArea");
+
+function showReceipt(receiptNo, soldAt, lines, total) {
+  const shopName = document.querySelector(".brand .label").textContent;
+
+  let rows = "";
+  lines.forEach(function (l) {
+    rows +=
+      "<tr><td>" + l.medicine + "</td>" +
+      "<td>" + l.qty + "</td>" +
+      "<td>" + l.amount.toLocaleString() + "</td></tr>";
+  });
+
+  receiptArea.innerHTML =
+    "<h2>" + shopName + "</h2>" +
+    "<p>Receipt: " + receiptNo + "<br>" +
+    "Date: " + new Date(soldAt).toLocaleString("en-GB") + "<br>" +
+    "Seller: " + currentUsername + "</p>" +
+    "<table><thead><tr><th>Medicine</th><th>Qty</th><th>TSh</th></tr></thead>" +
+    "<tbody>" + rows + "</tbody></table>" +
+    "<p><strong>Total: TSh " + total.toLocaleString() + "</strong></p>" +
+    "<p>Thank you!</p>";
+
+  receiptModal.hidden = false;
 }
 
+document.getElementById("printReceiptBtn").addEventListener("click", function () {
+  window.print();
+});
+
+document.getElementById("closeReceiptBtn").addEventListener("click", function () {
+  receiptModal.hidden = true;
+});
 sellBtn.addEventListener("click", addToCart);
 checkoutBtn.addEventListener("click", completeSale);
 addBtn.addEventListener("click", addStock);
