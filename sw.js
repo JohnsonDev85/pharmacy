@@ -1,4 +1,4 @@
-const CACHE_NAME = "pharmacy-v9";
+const CACHE_NAME = "pharmacy-v10";
 const APP_FILES = ["./", "index.html", "style.css", "script.js", "manifest.json", "icon-192.png", "icon-512.png"];
 
 // Install: save the app files on the device
