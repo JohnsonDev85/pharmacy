@@ -653,3 +653,17 @@ td {
 #downloadMedicineBtn {
   margin-top: 10px;
 }
+/* SETTINGS */
+#sellerList {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 16px;
+}
+#sellerList li {
+  padding: 10px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+#addSellerBtn,
+#changePassBtn {
+  margin-top: 10px;
+}
