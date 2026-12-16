@@ -1223,6 +1223,7 @@ function watchActivation() {
 // ---------- SHOP DATA: START AND STOP ----------
 // Start reading the data of the logged-in user's shop
 function startListening() {
+  watchActivation();
   // Stock (used by Stock, Sell and Dashboard)
   stopListeners.push(
     onSnapshot(
