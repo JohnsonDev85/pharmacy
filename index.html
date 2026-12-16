@@ -282,12 +282,29 @@
         </div>
       </section>
 
-      <!-- TAB 5: SETTINGS -->
+           <!-- TAB 5: SETTINGS -->
       <section id="tab-settings" class="tab-page">
+        <div class="card" id="sellersCard">
+          <h2>Sellers</h2>
+          <ul id="sellerList"></ul>
+
+          <h3>Add a new seller</h3>
+          <label>Username</label>
+          <input type="text" id="newSellerUser" autocomplete="off" autocapitalize="none">
+          <label>Password (at least 6 characters)</label>
+          <input type="password" id="newSellerPass" autocomplete="new-password">
+          <button type="button" id="addSellerBtn">Add seller</button>
+          <p id="sellerMsg" class="msg"></p>
+        </div>
+
         <div class="card">
-          <h2>Settings</h2>
-                    <p>You are logged in on this device.</p>
-         
+          <h2>Change my password</h2>
+          <label>Current password</label>
+          <input type="password" id="oldPass" autocomplete="current-password">
+          <label>New password (at least 6 characters)</label>
+          <input type="password" id="newPass" autocomplete="new-password">
+          <button type="button" id="changePassBtn">Change password</button>
+          <p id="passMsg" class="msg"></p>
         </div>
       </section>
 
