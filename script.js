@@ -1076,7 +1076,108 @@ function updateReports() {
 }
 
 reportPeriod.addEventListener("change", updateReports);
+// ---------- DOWNLOAD REPORTS (CSV) ----------
+const downloadMsg = document.getElementById("downloadMsg");
 
+// Make one value safe to put in a CSV file
+function csvCell(value) {
+  let text = String(value);
+  // Stop Excel from reading a name as a formula
+  if (typeof value === "string" && /^[=+\-@]/.test(text) && text !== "-") {
+    text = "'" + text;
+  }
+  return '"' + text.replace(/"/g, '""') + '"';
+}
+
+function downloadCsv(fileName, rows) {
+  const csv = rows
+    .map(function (row) {
+      return row.map(csvCell).join(",");
+    })
+    .join("\r\n");
+
+  // "\ufeff" helps Excel read the text correctly
+  const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = fileName + "-" + reportPeriod.value + "-" + new Date().toLocaleDateString("en-CA") + ".csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(function () {
+    URL.revokeObjectURL(link.href);
+  }, 1000);
+}
+
+// Sales of the chosen period, oldest first
+function salesInPeriod() {
+  return reportSales
+    .filter(function (s) {
+      return inPeriod(s.soldAt, reportPeriod.value);
+    })
+    .sort(function (a, b) {
+      return new Date(a.soldAt) - new Date(b.soldAt);
+    });
+}
+
+function showDownloadMessage(text, type) {
+  downloadMsg.textContent = text;
+  downloadMsg.className = "msg " + type;
+}
+
+document.getElementById("downloadHistoryBtn").addEventListener("click", function () {
+  const list = salesInPeriod();
+  if (list.length === 0) {
+    showDownloadMessage("No sales in this period.", "error");
+    return;
+  }
+
+  const rows = [["Date", "Time", "Receipt", "Seller", "Medicine", "Quantity", "Amount (TSh)"]];
+  list.forEach(function (s) {
+    const date = new Date(s.soldAt);
+    rows.push([
+      date.toLocaleDateString("en-GB"),
+      date.toLocaleTimeString("en-GB"),
+      s.receiptNo || "-",
+      s.soldBy || "-",
+      s.medicine,
+      s.qty,
+      s.amount
+    ]);
+  });
+
+  downloadCsv("sales-history", rows);
+  showDownloadMessage("Sales history downloaded.", "ok");
+});
+
+document.getElementById("downloadMedicineBtn").addEventListener("click", function () {
+  const list = salesInPeriod();
+  if (list.length === 0) {
+    showDownloadMessage("No sales in this period.", "error");
+    return;
+  }
+
+  const totals = {};
+  list.forEach(function (s) {
+    if (!totals[s.medicine]) {
+      totals[s.medicine] = { qty: 0, sales: 0, cost: 0 };
+    }
+    totals[s.medicine].qty += s.qty;
+    totals[s.medicine].sales += s.amount;
+    (s.items || []).forEach(function (item) {
+      totals[s.medicine].cost += item.qty * (item.buyPrice || 0);
+    });
+  });
+
+  const rows = [["Medicine", "Qty sold", "Sales (TSh)", "Profit (TSh)"]];
+  Object.keys(totals).forEach(function (name) {
+    const m = totals[name];
+    rows.push([name, m.qty, m.sales, m.sales - m.cost]);
+  });
+
+  downloadCsv("medicine-report", rows);
+  showDownloadMessage("Medicine report downloaded.", "ok");
+});
 // ---------- SHOP DATA: START AND STOP ----------
 // Start reading the data of the logged-in user's shop
 function startListening() {
