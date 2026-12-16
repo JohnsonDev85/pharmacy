@@ -11,6 +11,10 @@ import {
   getDoc,
   onSnapshot,
   writeBatch,
+    query,
+  where,
+  getDocs,
+  setDoc,
   increment
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {
@@ -18,6 +22,9 @@ import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
   signOut,
+    reauthenticateWithCredential,
+  EmailAuthProvider,
+  updatePassword,
   onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
@@ -1308,6 +1315,7 @@ function openShop(profile) {
     applyRole();
   showTab(userRole === "manager" ? "dashboard" : "sell");
   startListening();
+    loadSellers();
 }
 
 // Close the shop (used when someone logs out)
@@ -1363,7 +1371,110 @@ async function loadProfile(user) {
     throw error;
   }
 }
+// ---------- SETTINGS: SELLERS AND PASSWORD ----------
+const sellerList = document.getElementById("sellerList");
+const newSellerUser = document.getElementById("newSellerUser");
+const newSellerPass = document.getElementById("newSellerPass");
+const addSellerBtn = document.getElementById("addSellerBtn");
+const sellerMsg = document.getElementById("sellerMsg");
+const oldPass = document.getElementById("oldPass");
+const newPass = document.getElementById("newPass");
+const changePassBtn = document.getElementById("changePassBtn");
+const passMsg = document.getElementById("passMsg");
 
+// Show the sellers of this shop (manager only)
+async function loadSellers() {
+  sellerList.innerHTML = "";
+  if (userRole !== "manager") return;
+
+  const shopId = SHOP_ID;
+  try {
+    const snap = await getDocs(query(collection(db, "users"), where("shopId", "==", shopId)));
+    if (shopId !== SHOP_ID) return;
+
+    sellerList.innerHTML = "";
+    snap.docs.forEach(function (d) {
+      if (d.data().role !== "seller") return;
+      const li = document.createElement("li");
+      li.textContent = d.data().username;
+      sellerList.appendChild(li);
+    });
+  } catch (error) {
+    showAuthMessage(sellerMsg, "Could not load sellers: " + error.message, "error");
+  }
+}
+
+addSellerBtn.addEventListener("click", async function () {
+  const username = newSellerUser.value.trim().toLowerCase();
+  const password = newSellerPass.value;
+
+  if (userRole !== "manager") return;
+  if (!navigator.onLine) {
+    showAuthMessage(sellerMsg, "Connect to the internet to add a seller.", "error");
+    return;
+  }
+  if (!isValidUsername(username)) {
+    showAuthMessage(sellerMsg, "Username: 3 to 20 letters, numbers, - or _ (no spaces).", "error");
+    return;
+  }
+  if (password.length < 6) {
+    showAuthMessage(sellerMsg, "Password must have at least 6 characters.", "error");
+    return;
+  }
+
+  addSellerBtn.disabled = true;
+  showAuthMessage(sellerMsg, "Adding seller...", "ok");
+
+  // A second connection, so the manager stays logged in
+  const helperAuth = getAuth(initializeApp(firebaseConfig, "helper-" + Date.now()));
+  let cred = null;
+
+  try {
+    cred = await createUserWithEmailAndPassword(helperAuth, usernameToEmail(username), password);
+    await setDoc(doc(db, "users", cred.user.uid), {
+      username: username,
+      shopId: SHOP_ID,
+      role: "seller",
+      createdAt: new Date().toISOString()
+    });
+
+    newSellerUser.value = "";
+    newSellerPass.value = "";
+    showAuthMessage(sellerMsg, "Seller " + username + " added.", "ok");
+    loadSellers();
+  } catch (error) {
+    // Undo the account if the profile was not saved
+    if (cred) await cred.user.delete().catch(function () {});
+    showAuthMessage(sellerMsg, authErrorText(error), "error");
+  } finally {
+    await signOut(helperAuth).catch(function () {});
+    addSellerBtn.disabled = false;
+  }
+});
+
+changePassBtn.addEventListener("click", async function () {
+  if (!oldPass.value || newPass.value.length < 6) {
+    showAuthMessage(passMsg, "Enter your current password and a new one (6+ characters).", "error");
+    return;
+  }
+
+  changePassBtn.disabled = true;
+  try {
+    const user = auth.currentUser;
+    const check = EmailAuthProvider.credential(user.email, oldPass.value);
+    await reauthenticateWithCredential(user, check);
+    await updatePassword(user, newPass.value);
+
+    oldPass.value = "";
+    newPass.value = "";
+    showAuthMessage(passMsg, "Password changed.", "ok");
+  } catch (error) {
+    const wrong = error.code === "auth/invalid-credential" || error.code === "auth/wrong-password";
+    showAuthMessage(passMsg, wrong ? "Current password is wrong." : authErrorText(error), "error");
+  } finally {
+    changePassBtn.disabled = false;
+  }
+});
 // ---------- LOGIN / REGISTER ----------
 const authScreen = document.getElementById("authScreen");
 const loginForm = document.getElementById("loginForm");
