@@ -648,3 +648,8 @@ td {
   color: #0f766e;
   font-style: italic;
 }
+/* DOWNLOAD BUTTONS */
+#downloadHistoryBtn,
+#downloadMedicineBtn {
+  margin-top: 10px;
+}
