@@ -1185,6 +1185,41 @@ document.getElementById("downloadMedicineBtn").addEventListener("click", functio
   downloadCsv("medicine-report", rows);
   showDownloadMessage("Medicine report downloaded.", "ok");
 });
+// ---------- ACTIVATION LOCK ----------
+const lockScreen = document.createElement("div");
+lockScreen.style.cssText =
+  "position:fixed;inset:0;z-index:9999;background:#0f766e;color:#fff;" +
+  "display:none;flex-direction:column;align-items:center;justify-content:center;" +
+  "text-align:center;padding:24px;";
+lockScreen.innerHTML =
+  "<h2>🔒 The System is Locked!</h2>" +
+  "<p>Wasiliana na Johnson ili kufunguliwa.<br>Phone: 0774633472</p>" +
+  '<button type="button" id="lockLogoutBtn">Log out</button>';
+document.body.appendChild(lockScreen);
+
+document.getElementById("lockLogoutBtn").addEventListener("click", function () {
+  signOut(auth);
+});
+
+// Watch the shop: lock or unlock as soon as the developer changes "active"
+function watchActivation() {
+  let wasLocked = false;
+
+  stopListeners.push(
+    onSnapshot(doc(db, "shops", SHOP_ID), function (snap) {
+      if (!snap.exists()) return;
+
+      if (snap.data().active === true) {
+        // Reload so that all data is read again
+        if (wasLocked) location.reload();
+        lockScreen.style.display = "none";
+      } else {
+        wasLocked = true;
+        lockScreen.style.display = "flex";
+      }
+    })
+  );
+}
 // ---------- SHOP DATA: START AND STOP ----------
 // Start reading the data of the logged-in user's shop
 function startListening() {
@@ -1248,6 +1283,7 @@ function startListening() {
 
 // Stop reading and clear the screen (used when someone logs out)
 function stopListening() {
+    lockScreen.style.display = "none";
   stopListeners.forEach(function (stop) {
     stop();
   });
