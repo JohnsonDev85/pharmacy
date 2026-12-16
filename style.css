@@ -601,3 +601,50 @@ td {
   #receiptArea { max-height: none; overflow: visible; }
   #receiptModal button { display: none; }
 }
+/* RECEIPT DESIGN */
+#receiptArea,
+#receiptArea * {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+#receiptArea h2 {
+  margin: 0;
+  padding: 18px 12px;
+  background: #0f766e;
+  color: #fff;
+  border-radius: 10px 10px 0 0;
+}
+#receiptArea h2 + p {
+  margin: 0 0 12px;
+  padding: 10px;
+  background: #f0fdfa;
+  color: #334155;
+  font-size: 14px;
+  line-height: 1.6;
+  border-bottom: 2px dashed #0f766e;
+}
+#receiptArea table { border-collapse: collapse; }
+#receiptArea th {
+  background: #ccfbf1;
+  color: #115e59;
+  padding: 8px;
+}
+#receiptArea td {
+  padding: 8px;
+  border-bottom: 1px solid #e2e8f0;
+}
+#receiptArea th:not(:first-child),
+#receiptArea td:not(:first-child) { text-align: right; }
+
+#receiptArea table + p {
+  margin: 14px 0;
+  padding: 12px;
+  background: #0f766e;
+  color: #fff;
+  border-radius: 8px;
+  font-size: 18px;
+}
+#receiptArea p:last-child {
+  color: #0f766e;
+  font-style: italic;
+}
