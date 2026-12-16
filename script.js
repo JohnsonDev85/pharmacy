@@ -951,8 +951,55 @@ function inPeriod(dateString, period) {
 
   return true;
 }
+// ---------- SALES HISTORY ----------
+const historyBody = document.getElementById("historyBody");
 
+function renderHistory() {
+  // Put medicines sold together (same receipt) in one row
+  const receipts = {};
+
+  reportSales.forEach(function (s) {
+    if (!inPeriod(s.soldAt, reportPeriod.value)) return;
+
+    const key = (s.receiptNo || "") + s.soldAt;
+    if (!receipts[key]) {
+      receipts[key] = {
+        soldAt: s.soldAt,
+        receiptNo: s.receiptNo || "-",
+        soldBy: s.soldBy || "-",
+        items: [],
+        total: 0
+      };
+    }
+    receipts[key].items.push(s.qty + " x " + s.medicine);
+    receipts[key].total += s.amount;
+  });
+
+  // Newest sales first
+  const list = Object.values(receipts).sort(function (a, b) {
+    return new Date(b.soldAt) - new Date(a.soldAt);
+  });
+
+  historyBody.innerHTML = "";
+
+  if (list.length === 0) {
+    historyBody.innerHTML = '<tr><td colspan="5">No sales in this period.</td></tr>';
+    return;
+  }
+
+  list.forEach(function (r) {
+    const row = document.createElement("tr");
+    row.innerHTML =
+      "<td>" + new Date(r.soldAt).toLocaleString("en-GB") + "</td>" +
+      "<td>" + r.receiptNo + "</td>" +
+      "<td>" + r.soldBy + "</td>" +
+      "<td>" + r.items.join("<br>") + "</td>" +
+      "<td>" + r.total.toLocaleString() + "</td>";
+    historyBody.appendChild(row);
+  });
+}
 function updateReports() {
+    renderHistory();
   let count = 0;
   let total = 0;
   let cost = 0;
