@@ -131,8 +131,15 @@
           <label>Quantity to sell</label>
           <input type="number" id="saleQty" min="1" placeholder="0">
 
-          <button id="sellBtn">Sell</button>
+                    <button type="button" id="sellBtn">Add to cart</button>
           <p id="saleMsg" class="msg"></p>
+
+          <div id="cartBox" hidden>
+            <h3>Cart</h3>
+            <div id="cartItems"></div>
+            <p id="cartTotal"></p>
+            <button type="button" id="checkoutBtn">Complete sale</button>
+          </div>
         </div>
       </section>
 
