@@ -1737,9 +1737,7 @@ if (logoutBtn) {
 // ----- SHOW OR HIDE THE LOGIN SCREEN -----
 // Runs when the page opens and every time someone logs in or out
 onAuthStateChanged(auth, async function (user) {
-  if (registering) {
-    return;
-  }
+  if (registering) return;
 
   // Nobody is logged in: clear the data and show the login screen
   if (!user) {
@@ -1748,20 +1746,59 @@ onAuthStateChanged(auth, async function (user) {
     return;
   }
 
-  // Someone is logged in: find their shop and open it
+  // 1) Open at once with the copy saved on this device
+  const key = PROFILE_KEY + "-" + user.uid;
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(key));
+  } catch (e) {}
+
+  if (saved) {
+    openShop(saved);
+    authScreen.hidden = true;
+  } else {
+    showAuthMessage(loginMsg, "Opening your shop...", "ok");
+  }
+
+  // 2) Check with the server
   try {
     const profile = await loadProfile(user);
 
+    // The user may have logged out while we were waiting
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+
     if (!profile) {
+      try { localStorage.removeItem(key); } catch (e) {}
       showAuthMessage(loginMsg, "This account is not linked to a shop.", "error");
       await signOut(auth);
       return;
     }
 
-    openShop(profile);
-    authScreen.hidden = true;
+    // Keep the saved shop name if the server did not return it
+    if (saved && profile.shopName === "PharmaSmart") {
+      profile.shopName = saved.shopName;
+    }
+
+    try {
+      localStorage.setItem(key, JSON.stringify(profile));
+    } catch (e) {}
+
+    // Open again only if something changed
+    const changed =
+      !saved ||
+      saved.shopId !== profile.shopId ||
+      saved.role !== profile.role ||
+      saved.shopName !== profile.shopName;
+
+    if (changed) {
+      openShop(profile);
+      authScreen.hidden = true;
+    }
+    showAuthMessage(loginMsg, "", "");
   } catch (error) {
-    showAuthMessage(loginMsg, "Could not open your shop: " + error.message, "error");
-    await signOut(auth);
+    if (!saved) {
+      showAuthMessage(loginMsg, "Could not open your shop: " + error.message, "error");
+      await signOut(auth);
+    }
   }
 });
