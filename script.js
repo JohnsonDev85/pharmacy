@@ -43,6 +43,7 @@ const db = initializeFirestore(app, {
 // These are set after login, from the shop of the logged-in user
 let SHOP_ID = null;
 let userRole = null;
+let currentUsername = "";
 let batchesRef = null;
 let salesRef = null;
 let customMedicinesRef = null;
@@ -424,12 +425,40 @@ function showSaleInfo() {
 saleMedicineInput.addEventListener("focus", fillSaleList);
 saleMedicineInput.addEventListener("input", showSaleInfo);
 
-function sellMedicine() {
-  const name = saleMedicineInput.value.trim();
-  const qty = parseInt(saleQtyInput.value, 10);
+let cart = [];
 
-  // Batches that can be sold, earliest expiry first
-  const list = getSellableBatches(name);
+const cartBox = document.getElementById("cartBox");
+const cartItems = document.getElementById("cartItems");
+const cartTotal = document.getElementById("cartTotal");
+const checkoutBtn = document.getElementById("checkoutBtn");
+
+// Work out which batches to take from (earliest expiry first)
+function planSale(name, qty) {
+  let remaining = qty;
+  let amount = 0;
+  const items = [];
+
+  getSellableBatches(name).forEach(function (b) {
+    if (remaining === 0) return;
+    const take = Math.min(b.qty, remaining);
+    remaining -= take;
+    amount += take * b.sellPrice;
+    items.push({
+      batchId: b.id,
+      qty: take,
+      sellPrice: b.sellPrice,
+      buyPrice: b.buyPrice,
+      expiry: b.expiry
+    });
+  });
+
+  return { items: items, amount: amount, enough: remaining === 0 };
+}
+
+function addToCart() {
+  const typed = saleMedicineInput.value.trim();
+  const qty = parseInt(saleQtyInput.value, 10);
+  const list = getSellableBatches(typed);
 
   if (list.length === 0) {
     showSaleMessage("This medicine is not available for sale. Please choose from the suggestions.", "error");
@@ -440,68 +469,102 @@ function sellMedicine() {
     return;
   }
 
-  // Check if there is enough stock
-  let totalAvailable = 0;
-  list.forEach(function (b) {
-    totalAvailable += b.qty;
-  });
+  const name = list[0].medicine;
+  const line = cart.find(function (c) { return c.medicine === name; });
+  const newQty = (line ? line.qty : 0) + qty;
 
-  if (qty > totalAvailable) {
-    showSaleMessage("Not enough stock. Only " + totalAvailable + " available.", "error");
+  if (!planSale(name, newQty).enough) {
+    showSaleMessage("Not enough stock for " + name + ".", "error");
     return;
   }
 
-  // Take from the earliest expiry batch first
-  let remaining = qty;
-  let amount = 0;
-  const items = [];
-  const wb = writeBatch(db);
+  if (line) {
+    line.qty = newQty;
+  } else {
+    cart.push({ medicine: name, qty: qty });
+  }
 
-  list.forEach(function (b) {
-    if (remaining === 0) {
+  renderCart();
+  showSaleMessage(name + " added to cart.", "ok");
+  saleMedicineInput.value = "";
+  saleQtyInput.value = "";
+  saleInfo.innerHTML = "";
+  saleMedicineInput.focus();
+}
+
+function renderCart() {
+  cartItems.innerHTML = "";
+  cartBox.hidden = cart.length === 0;
+  let total = 0;
+
+  cart.forEach(function (c, index) {
+    const amount = planSale(c.medicine, c.qty).amount;
+    total += amount;
+
+    const row = document.createElement("div");
+    row.className = "cart-row";
+    row.innerHTML =
+      "<span>" + c.qty + " x " + c.medicine + "</span>" +
+      "<span>TSh " + amount.toLocaleString() + "</span>" +
+      '<button type="button" data-index="' + index + '">Remove</button>';
+    cartItems.appendChild(row);
+  });
+
+  cartTotal.textContent = "Total: TSh " + total.toLocaleString();
+}
+
+cartItems.addEventListener("click", function (e) {
+  if (e.target.dataset.index !== undefined) {
+    cart.splice(Number(e.target.dataset.index), 1);
+    renderCart();
+  }
+});
+
+function completeSale() {
+  if (cart.length === 0) return;
+
+  const wb = writeBatch(db);
+  const soldAt = new Date().toISOString();
+  const receiptNo = "R" + Date.now().toString().slice(-8);
+  let total = 0;
+
+  for (const c of cart) {
+    const plan = planSale(c.medicine, c.qty);
+
+    if (!plan.enough) {
+      showSaleMessage("Not enough stock for " + c.medicine + ". Remove it and add again.", "error");
       return;
     }
-    const take = Math.min(b.qty, remaining);
-    remaining = remaining - take;
-    amount = amount + take * b.sellPrice;
 
-    // increment() keeps the count correct even when two devices sell offline
-    wb.update(doc(batchesRef, b.id), { qty: increment(-take) });
-
-    items.push({
-      batchId: b.id,
-      qty: take,
-      sellPrice: b.sellPrice,
-      buyPrice: b.buyPrice,
-      expiry: b.expiry
+    plan.items.forEach(function (item) {
+      wb.update(doc(batchesRef, item.batchId), { qty: increment(-item.qty) });
     });
-  });
 
-  // Record the sale
-  wb.set(doc(salesRef), {
-    medicine: name,
-    qty: qty,
-    amount: amount,
-    items: items,
-    soldAt: new Date().toISOString()
-  });
+    wb.set(doc(salesRef), {
+      medicine: c.medicine,
+      qty: c.qty,
+      amount: plan.amount,
+      items: plan.items,
+      soldAt: soldAt,
+      soldBy: currentUsername,
+      receiptNo: receiptNo
+    });
 
-  // Save to Firestore (we do not wait, so it also works offline)
+    total += plan.amount;
+  }
+
+  // We do not wait, so it also works offline
   wb.commit().catch(function (error) {
     showSaleMessage("Could not save sale: " + error.message, "error");
   });
 
-  showSaleMessage(
-    "Sold " + qty + " x " + name + ". Total: TSh " + amount.toLocaleString(),
-    "ok"
-  );
-
-  saleMedicineInput.value = "";
-  saleQtyInput.value = "";
-  saleInfo.innerHTML = "";
+  cart = [];
+  renderCart();
+  showSaleMessage("Sale complete (" + receiptNo + "). Total: TSh " + total.toLocaleString(), "ok");
 }
 
-sellBtn.addEventListener("click", sellMedicine);
+sellBtn.addEventListener("click", addToCart);
+checkoutBtn.addEventListener("click", completeSale);
 addBtn.addEventListener("click", addStock);
 
 fillMedicineList();
@@ -858,13 +921,18 @@ function updateReports() {
   let cost = 0;
   let missingCost = 0;
   const byMedicine = {};
+    const receipts = {};
 
   reportSales.forEach(function (s) {
     if (!inPeriod(s.soldAt, reportPeriod.value)) {
       return;
     }
 
-    count = count + 1;
+       const key = s.receiptNo || s.soldAt;
+    if (!receipts[key]) {
+      receipts[key] = true;
+      count = count + 1;
+    }
     total = total + s.amount;
 
     // Start a line for this medicine if it is new
@@ -999,6 +1067,8 @@ function stopListening() {
   reportSales = [];
 
   // Remove medicines that belonged to the previous shop
+    cart = [];
+  renderCart();
   medicines.length = BASE_MEDICINE_COUNT;
 
   fillMedicineList();
@@ -1032,6 +1102,7 @@ function openShop(profile) {
 
   SHOP_ID = profile.shopId;
   userRole = profile.role;
+    currentUsername = profile.username;
 
   batchesRef = collection(db, "shops", SHOP_ID, "batches");
   salesRef = collection(db, "shops", SHOP_ID, "sales");
