@@ -548,3 +548,27 @@ td {
 }
 .cart-row span:first-child { flex: 1; }
 #cartTotal { font-weight: bold; margin: 12px 0; }
+/* RECEIPT */
+#receiptArea {
+  max-height: 60vh;
+  overflow-y: auto;
+  text-align: center;
+  margin-bottom: 12px;
+}
+#receiptArea table { width: 100%; text-align: left; }
+#printReceiptBtn {
+  padding: 10px 16px;
+  border: none;
+  border-radius: 6px;
+  background: #0f766e;
+  color: #fff;
+  cursor: pointer;
+}
+
+@media print {
+  body > *:not(#receiptModal) { display: none !important; }
+  #receiptModal { position: static; background: none; }
+  #receiptModal .modal-box { box-shadow: none; max-width: 100%; }
+  #receiptArea { max-height: none; overflow: visible; }
+  #receiptModal button { display: none; }
+}
