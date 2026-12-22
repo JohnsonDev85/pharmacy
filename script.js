@@ -59,6 +59,10 @@ let customMedicinesRef = null;
 // Functions that stop the live listeners (used when someone logs out)
 let stopListeners = [];
 let allExpenses = [];
+let allPurchases = [];
+let canPurchase = false;
+let purchasesOn = false;
+let poDraft = [];
 
 // Starter medicine list (NOT the official TMDA list)
 const medicines = [
@@ -707,6 +711,7 @@ const tabTitles = {
   stock: "Stock",
   reports: "Reports",
   expenses: "Expenses",
+  purchases: "Purchase Orders",
   payments: "Today's Payments",
   settings: "Settings"
 };
@@ -1264,11 +1269,16 @@ function renderPayments() {
     if (!cash[x.by]) cash[x.by] = { sales: 0, spent: 0 };
     cash[x.by].spent += x.amount;
   });
+  (allPurchases || []).forEach(function (p) {
+    if (p.status !== "paid" || p.paidFrom !== "Cash" || new Date(p.paidAt).toDateString() !== today) return;
+    if (!cash[p.paidBy]) cash[p.paidBy] = { sales: 0, spent: 0 };
+    cash[p.paidBy].spent += p.total;
+  });
   html += "<h2>Cash to hand over</h2>";
   Object.keys(cash).forEach(function (who) {
     const c = cash[who];
     html += '<div class="alert-item soon">' + safe(who) + ": " + c.sales.toLocaleString() +
-      " - expenses " + c.spent.toLocaleString() +
+      " - expenses and purchases " + c.spent.toLocaleString() +
       " = <strong>TSh " + (c.sales - c.spent).toLocaleString() + "</strong></div>";
   });
   card.innerHTML = html;
@@ -1418,6 +1428,8 @@ function startListening() {
   stopListeners.push(
     onSnapshot(doc(db, "users", auth.currentUser.uid), function (snap) {
       canAddStock = snap.exists() && snap.data().canAddStock === true;
+      canPurchase = userRole === "manager" || (snap.exists() && snap.data().canPurchase === true);
+      if (canPurchase) watchPurchases();
       applyRole();
     })
   );
@@ -1512,6 +1524,12 @@ function stopListening() {
   reportSales = [];
   allExpenses = [];
   renderExpenses();
+  allPurchases = [];
+  canPurchase = false;
+  purchasesOn = false;
+  poDraft = [];
+  renderDraft();
+  renderPurchases();
 
   // Remove medicines that belonged to the previous shop
     cart = [];
@@ -1531,7 +1549,7 @@ function applyRole() {
   // Menu: the seller sees only Sell and Stock
   navButtons.forEach(function (btn) {
     const tab = btn.dataset.tab;
-    const allowed = isManager || tab === "sell" || tab === "stock" || tab === "expenses";
+    const allowed = isManager || tab === "sell" || tab === "stock" || tab === "expenses" || (tab === "purchases" && canPurchase);
     btn.style.display = allowed ? "" : "none";
   });
 
@@ -1667,6 +1685,20 @@ async function loadSellers() {
       const label = document.createElement("label");
       label.append(box, " Can add stock");
       li.appendChild(label);
+
+      const box2 = document.createElement("input");
+      box2.type = "checkbox";
+      box2.checked = d.data().canPurchase === true;
+      box2.addEventListener("change", function () {
+        updateDoc(doc(db, "users", d.id), { canPurchase: box2.checked })
+          .catch(function (error) {
+            box2.checked = !box2.checked;
+            showAuthMessage(sellerMsg, "Could not save: " + error.message, "error");
+          });
+      });
+      const label2 = document.createElement("label");
+      label2.append(box2, " Can make purchase orders");
+      li.appendChild(label2);
       sellerList.appendChild(li);
     });
   } catch (error) {
@@ -2131,3 +2163,164 @@ document.getElementById("addExpenseBtn").addEventListener("click", function () {
   document.getElementById("expAmount").value = "";
   document.getElementById("expNote").value = "";
 });
+
+// ---------- PURCHASE ORDERS ----------
+function shopCol(name) {
+  return collection(db, "shops", SHOP_ID, name);
+}
+
+function watchPurchases() {
+  if (purchasesOn) return;
+  purchasesOn = true;
+  const failed = function (error) {
+    purchasesOn = false;
+    console.log("Purchases:", error.message);
+  };
+  stopListeners.push(onSnapshot(shopCol("purchases"), function (snap) {
+    allPurchases = snap.docs.map(function (d) {
+      return Object.assign({ id: d.id }, d.data());
+    });
+    renderPurchases();
+    renderPayments();
+  }, failed));
+  stopListeners.push(onSnapshot(shopCol("vendors"), function (snap) {
+    document.getElementById("vendorList").innerHTML = snap.docs.map(function (d) {
+      return '<option value="' + safe(d.data().name).replace(/"/g, "&quot;") + '">';
+    }).join("");
+  }, failed));
+}
+
+function poMessage(text, type) {
+  showAuthMessage(document.getElementById("poMsg"), text, type);
+}
+
+function renderDraft() {
+  document.getElementById("poLines").innerHTML = poDraft.map(function (l) {
+    return '<div class="alert-item low">' + l.qty + " x " + safe(l.medicine) + "</div>";
+  }).join("");
+}
+
+document.getElementById("poAddBtn").addEventListener("click", function () {
+  const typed = document.getElementById("poMedicine").value.trim().toLowerCase();
+  const qty = parseInt(document.getElementById("poQty").value, 10);
+  const found = medicines.find(function (m) { return m.toLowerCase() === typed; });
+  if (!found || !(qty > 0)) {
+    poMessage("Choose a medicine from the list and enter a quantity.", "error");
+    return;
+  }
+  poDraft.push({ medicine: found, qty: qty });
+  renderDraft();
+  document.getElementById("poMedicine").value = "";
+  document.getElementById("poQty").value = "";
+});
+
+document.getElementById("poSaveBtn").addEventListener("click", function () {
+  const vendor = document.getElementById("poVendor").value.trim();
+  const date = document.getElementById("poDate").value;
+  const billNo = document.getElementById("poBill").value.trim();
+  if (!vendor || !date || !billNo || poDraft.length === 0) {
+    poMessage("Fill in vendor, date, bill number and at least one medicine.", "error");
+    return;
+  }
+  const wb = writeBatch(db);
+  wb.set(doc(shopCol("vendors"), vendor.toLowerCase().replace(/\//g, "-")), { name: vendor });
+  wb.set(doc(shopCol("purchases")), {
+    vendor: vendor, date: date, billNo: billNo, lines: poDraft,
+    status: "ordered", by: currentUsername, uid: auth.currentUser.uid
+  });
+  wb.commit().catch(function (error) { poMessage("Could not save: " + error.message, "error"); });
+  poDraft = [];
+  renderDraft();
+  ["poVendor", "poDate", "poBill"].forEach(function (id) { document.getElementById(id).value = ""; });
+  poMessage("Purchase order saved.", "ok");
+});
+
+function renderPurchases() {
+  const box = document.getElementById("poList");
+  const list = allPurchases.slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
+  box.innerHTML = list.length === 0 ? "<p>No purchase orders yet.</p>" : "";
+
+  list.forEach(function (p) {
+    const div = document.createElement("div");
+    div.className = "alert-section";
+    let html = "<h3>" + safe(p.vendor) + " | Bill " + safe(p.billNo) + " | " + safe(p.date) +
+      " | " + p.status.toUpperCase() + "</h3>";
+
+    p.lines.forEach(function (l, i) {
+      if (p.status !== "ordered") {
+        html += "<p>" + l.qty + " x " + safe(l.medicine) + " @ " + l.buyPrice.toLocaleString() + "</p>";
+        return;
+      }
+      const old = batches.find(function (b) { return b.medicine === l.medicine; });
+      html += "<p><strong>" + safe(l.medicine) + "</strong> (ordered " + l.qty + ")</p>" +
+        '<label>Quantity received</label><input type="number" id="q-' + p.id + i + '" value="' + l.qty + '">' +
+        '<label>Expiry date</label><input type="date" id="e-' + p.id + i + '">' +
+        '<label>Buying price (each)</label><input type="number" id="b-' + p.id + i + '">' +
+        '<label>Selling price (each)</label><input type="number" id="s-' + p.id + i + '" value="' + (old ? old.sellPrice : "") + '">';
+    });
+
+    if (p.status === "ordered") {
+      html += '<button type="button" class="po-receive">Receive batch</button>';
+    } else {
+      html += "<p><strong>Bill total: TSh " + p.total.toLocaleString() + "</strong></p>";
+      if (p.status === "received") {
+        html += '<label>Pay from</label><select id="pay-' + p.id + '">' +
+          '<option value="Cash">Cash from sales</option><option value="Mobile money">Mobile money</option>' +
+          '<option value="Bank">Bank</option></select>' +
+          '<button type="button" class="po-pay">Pay bill</button>';
+      } else {
+        html += "<p>Paid from " + safe(p.paidFrom) + " by " + safe(p.paidBy) + "</p>";
+      }
+    }
+    div.innerHTML = html;
+
+    const receive = div.querySelector(".po-receive");
+    if (receive) receive.addEventListener("click", function () { receivePurchase(p, div); });
+    const pay = div.querySelector(".po-pay");
+    if (pay) pay.addEventListener("click", function () {
+      const from = div.querySelector("select").value;
+      if (!confirm("Pay TSh " + p.total.toLocaleString() + " from " + from + "?")) return;
+      updateDoc(doc(shopCol("purchases"), p.id), {
+        status: "paid", paidFrom: from, paidBy: currentUsername, paidAt: new Date().toISOString()
+      }).catch(function (error) { poMessage("Could not pay: " + error.message, "error"); });
+    });
+    box.appendChild(div);
+  });
+}
+
+function receivePurchase(p, div) {
+  const wb = writeBatch(db);
+  const lines = [];
+  let total = 0;
+
+  for (let i = 0; i < p.lines.length; i++) {
+    const value = function (key) { return div.querySelector('[id="' + key + "-" + p.id + i + '"]').value; };
+    const qty = parseInt(value("q"), 10);
+    const expiry = value("e");
+    const buyPrice = parseFloat(value("b"));
+    const sellPrice = parseFloat(value("s"));
+    const medicine = p.lines[i].medicine;
+
+    if (qty === 0) continue; // this medicine did not arrive
+    if (!(qty > 0) || !expiry || daysUntil(expiry) < 0 || !(buyPrice >= 0) || !(sellPrice >= 0)) {
+      alert("Check quantity, expiry (not expired) and prices for " + medicine);
+      return;
+    }
+    wb.set(doc(batchesRef), {
+      medicine: medicine, qty: qty, buyPrice: buyPrice, sellPrice: sellPrice,
+      expiry: expiry, addedBy: currentUsername, createdAt: new Date().toISOString()
+    });
+    lines.push({ medicine: medicine, qty: qty, buyPrice: buyPrice });
+    total += qty * buyPrice;
+  }
+
+  if (lines.length === 0) {
+    alert("Nothing to receive.");
+    return;
+  }
+  wb.update(doc(shopCol("purchases"), p.id), {
+    status: "received", lines: lines, total: total,
+    receivedBy: currentUsername, receivedAt: new Date().toISOString()
+  });
+  wb.commit().catch(function (error) { poMessage("Could not receive: " + error.message, "error"); });
+}
