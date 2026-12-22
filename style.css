@@ -671,3 +671,11 @@ td {
   width: auto;
   margin-right: 6px;
 }
+#cartBox select {
+  width: 100%;
+  padding: 10px;
+  font-size: 16px;
+  border: 1px solid #c5d0ce;
+  border-radius: 6px;
+  background: #fff;
+}
