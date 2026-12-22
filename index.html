@@ -80,6 +80,9 @@
         <button class="nav-btn" data-tab="payments">
           <span class="icon">💰</span><span class="label">Payments</span>
         </button>
+        <button class="nav-btn" data-tab="expenses">
+          <span class="icon">🧾</span><span class="label">Expenses</span>
+        </button>
         <button class="nav-btn" data-tab="settings">
           <span class="icon">⚙️</span><span class="label">Settings</span>
         </button>
@@ -331,6 +334,25 @@
 
            <!-- TAB 5: SETTINGS -->
       <section id="tab-payments" class="tab-page"></section>
+
+      <section id="tab-expenses" class="tab-page">
+        <div class="card">
+          <h2>Add expense (paid from cash)</h2>
+          <label>Type</label>
+          <input type="text" id="expType" list="expTypes" autocomplete="off">
+          <datalist id="expTypes"><option value="Transport"><option value="Food"><option value="Electricity"><option value="Supplies"><option value="Other"></datalist>
+          <label>Amount (TSh)</label>
+          <input type="number" id="expAmount" min="1">
+          <label>Description</label>
+          <input type="text" id="expNote" autocomplete="off">
+          <button type="button" id="addExpenseBtn">Save expense</button>
+          <p id="expMsg" class="msg"></p>
+        </div>
+        <div class="card">
+          <h2>Today's expenses</h2>
+          <div id="expList"></div>
+        </div>
+      </section>
 
       <section id="tab-settings" class="tab-page">
         <div class="card" id="sellersCard">
