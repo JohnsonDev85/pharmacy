@@ -532,6 +532,7 @@ cartItems.addEventListener("click", function (e) {
 
 const customerType = document.getElementById("customerType");
 const payMethod = document.getElementById("payMethod");
+const payNetwork = document.getElementById("payNetwork");
 const payRef = document.getElementById("payRef");
 const customerName = document.getElementById("customerName");
 const customerPhone = document.getElementById("customerPhone");
@@ -540,6 +541,9 @@ const dueDate = document.getElementById("dueDate");
 // Show only the boxes that are needed
 function updatePayFields() {
   const method = payMethod.value;
+  document.getElementById("networkBox").hidden = method !== "Lipa Namba";
+  document.getElementById("refLabel").textContent =
+    method === "Bank" ? "Account number" : "Transaction reference";
   document.getElementById("refBox").hidden = method !== "Lipa Namba" && method !== "Bank";
   document.getElementById("customerBox").hidden = method !== "Credit" && customerType.value === "Retail";
   document.getElementById("dueBox").hidden = method !== "Credit";
@@ -562,6 +566,7 @@ function completeSale() {
 
   const info = {
     payment: method,
+    network: method === "Lipa Namba" ? payNetwork.value : "",
     customerType: type,
     payRef: needRef ? payRef.value.trim() : "",
     customerName: needCustomer ? customerName.value.trim() : "",
@@ -569,8 +574,12 @@ function completeSale() {
     dueDate: method === "Credit" ? dueDate.value : ""
   };
 
+  if (method === "Lipa Namba" && !info.network) {
+    showSaleMessage("Please choose the mobile network.", "error");
+    return;
+  }
   if (needRef && !info.payRef) {
-    showSaleMessage("Please enter the transaction reference.", "error");
+    showSaleMessage(method === "Bank" ? "Please enter the account number." : "Please enter the transaction reference.", "error");
     return;
   }
   if (needCustomer && !info.customerName) {
@@ -625,6 +634,7 @@ function completeSale() {
   showReceipt(receiptNo, soldAt, lines, total);
 
   // Reset for the next customer
+  payNetwork.value = "";
   customerType.value = "Retail";
   payMethod.value = "Cash";
   payRef.value = customerName.value = customerPhone.value = dueDate.value = "";
@@ -651,6 +661,7 @@ function showReceipt(receiptNo, soldAt, lines, total) {
     "Date: " + new Date(soldAt).toLocaleString("en-GB") + "<br>" +
         "Seller: " + currentUsername + "<br>" +
     "Payment: " + safe(payMethod.value) +
+    (payMethod.value === "Lipa Namba" ? " - " + safe(payNetwork.value) : "") +
     (payMethod.value === "Credit" ? " (pay by " + safe(dueDate.value) + ")" : "") +
     (customerName.value && (payMethod.value === "Credit" || customerType.value !== "Retail")
       ? "<br>Customer: " + safe(customerName.value) : "") +
