@@ -83,6 +83,9 @@
         <button class="nav-btn" data-tab="expenses">
           <span class="icon">🧾</span><span class="label">Expenses</span>
         </button>
+        <button class="nav-btn" data-tab="purchases">
+          <span class="icon">🚚</span><span class="label">Purchases</span>
+        </button>
         <button class="nav-btn" data-tab="settings">
           <span class="icon">⚙️</span><span class="label">Settings</span>
         </button>
@@ -351,6 +354,31 @@
         <div class="card">
           <h2>Today's expenses</h2>
           <div id="expList"></div>
+        </div>
+      </section>
+
+      <section id="tab-purchases" class="tab-page">
+        <div class="card">
+          <h2>New purchase order</h2>
+          <label>Vendor (choose or type a new one)</label>
+          <input type="text" id="poVendor" list="vendorList" autocomplete="off">
+          <datalist id="vendorList"></datalist>
+          <label>Date</label>
+          <input type="date" id="poDate">
+          <label>Bill number</label>
+          <input type="text" id="poBill" autocomplete="off">
+          <label>Medicine</label>
+          <input type="text" id="poMedicine" list="medicineList" autocomplete="off">
+          <label>Quantity</label>
+          <input type="number" id="poQty" min="1">
+          <button type="button" id="poAddBtn">Add medicine</button>
+          <div id="poLines"></div>
+          <button type="button" id="poSaveBtn">Save purchase order</button>
+          <p id="poMsg" class="msg"></p>
+        </div>
+        <div class="card">
+          <h2>Purchase orders</h2>
+          <div id="poList"></div>
         </div>
       </section>
 
