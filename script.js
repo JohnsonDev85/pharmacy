@@ -784,10 +784,12 @@ function updateDashboard() {
   const todayText = new Date().toDateString();
   let todayTotal = 0;
   dashSales.forEach(function (s) {
-    if (new Date(s.soldAt).toDateString() === todayText) {
+    if (!s.voided && new Date(s.soldAt).toDateString() === todayText) {
       todayTotal += s.amount;
     }
   });
+
+  renderPayments();
 
   // Fill the four cards
   statMedicines.textContent = inStock;
@@ -1049,7 +1051,11 @@ function renderHistory() {
         receiptNo: s.receiptNo || "-",
         soldBy: s.soldBy || "-",
         items: [],
-        total: 0
+        total: 0,
+        key: key,
+        voided: s.voided === true,
+        reason: s.voidReason || "",
+        payment: (s.payment || "-") + (s.network ? " - " + s.network : "")
       };
     }
     receipts[key].items.push(s.qty + " x " + s.medicine);
@@ -1073,9 +1079,14 @@ function renderHistory() {
     row.innerHTML =
       "<td>" + new Date(r.soldAt).toLocaleString("en-GB") + "</td>" +
       "<td>" + r.receiptNo + "</td>" +
-      "<td>" + r.soldBy + "</td>" +
+      "<td>" + safe(r.soldBy) + "<br><small>" + safe(r.payment) + "</small></td>" +
       "<td>" + r.items.join("<br>") + "</td>" +
-      "<td>" + r.total.toLocaleString() + "</td>";
+      "<td>" + r.total.toLocaleString() + "<br>" +
+      (r.voided
+        ? "<small>DELETED: " + safe(r.reason) + "</small>"
+        : '<button type="button" class="delete-btn" data-key="' + safe(r.key) + '">Delete</button>') +
+      "</td>";
+    if (r.voided) row.style.opacity = "0.5";
     historyBody.appendChild(row);
   });
 }
@@ -1089,7 +1100,7 @@ function updateReports() {
     const receipts = {};
 
   reportSales.forEach(function (s) {
-    if (!inPeriod(s.soldAt, reportPeriod.value)) {
+    if (s.voided || !inPeriod(s.soldAt, reportPeriod.value)) {
       return;
     }
 
@@ -1157,6 +1168,85 @@ function updateReports() {
 }
 
 reportPeriod.addEventListener("change", updateReports);
+
+// ---------- DELETE (VOID) A SALE ----------
+// The sale stays on record with a reason, and the stock is returned
+historyBody.addEventListener("click", function (e) {
+  const key = e.target.dataset.key;
+  if (!key || userRole !== "manager") return;
+
+  const rows = reportSales.filter(function (s) {
+    return !s.voided && (s.receiptNo || "") + s.soldAt === key;
+  });
+  if (rows.length === 0) return;
+
+  const reason = (prompt("Why are you deleting this sale?") || "").trim();
+  if (reason.length < 3) {
+    alert("A reason is required. The sale was not deleted.");
+    return;
+  }
+
+  const wb = writeBatch(db);
+  let missing = 0;
+  rows.forEach(function (s) {
+    wb.update(doc(salesRef, s.id), {
+      voided: true,
+      voidReason: reason,
+      voidedBy: currentUsername,
+      voidedAt: new Date().toISOString()
+    });
+    (s.items || []).forEach(function (item) {
+      const exists = batches.some(function (b) { return b.id === item.batchId; });
+      if (exists) {
+        wb.update(doc(batchesRef, item.batchId), { qty: increment(item.qty) });
+      } else {
+        missing += item.qty;
+      }
+    });
+  });
+
+  wb.commit().catch(function (error) {
+    alert("Could not delete the sale: " + error.message);
+  });
+  if (missing > 0) {
+    alert(missing + " pcs were not returned because their stock batch no longer exists.");
+  }
+});
+
+// ---------- TODAY'S PAYMENTS (dashboard) ----------
+function renderPayments() {
+  let card = document.getElementById("paymentsCard");
+  if (!card) {
+    card = document.createElement("div");
+    card.id = "paymentsCard";
+    card.className = "card";
+    const alertsCard = document.getElementById("alertsCard");
+    alertsCard.parentNode.insertBefore(card, alertsCard);
+  }
+
+  const today = new Date().toDateString();
+  const methods = {};
+  dashSales.forEach(function (s) {
+    if (s.voided || new Date(s.soldAt).toDateString() !== today) return;
+    const name = s.network || s.payment || "Not recorded";
+    if (!methods[name]) methods[name] = { total: 0, sellers: {} };
+    methods[name].total += s.amount;
+    const seller = s.soldBy || "-";
+    methods[name].sellers[seller] = (methods[name].sellers[seller] || 0) + s.amount;
+  });
+
+  let html = "<h2>Today's payments</h2>";
+  Object.keys(methods).sort().forEach(function (name) {
+    const m = methods[name];
+    html += '<div class="alert-section"><h3>' + safe(name) + ": TSh " + m.total.toLocaleString() + "</h3>";
+    Object.keys(m.sellers).forEach(function (seller) {
+      html += '<div class="alert-item low">' + safe(seller) + ": TSh " + m.sellers[seller].toLocaleString() + "</div>";
+    });
+    html += "</div>";
+  });
+  if (Object.keys(methods).length === 0) html += "<p>No sales today.</p>";
+  card.innerHTML = html;
+}
 // ---------- DOWNLOAD REPORTS (CSV) ----------
 const downloadMsg = document.getElementById("downloadMsg");
 
@@ -1194,7 +1284,7 @@ function downloadCsv(fileName, rows) {
 function salesInPeriod() {
   return reportSales
     .filter(function (s) {
-      return inPeriod(s.soldAt, reportPeriod.value);
+      return !s.voided && inPeriod(s.soldAt, reportPeriod.value);
     })
     .sort(function (a, b) {
       return new Date(a.soldAt) - new Date(b.soldAt);
@@ -1332,7 +1422,7 @@ function startListening() {
         salesRef,
         function (snapshot) {
           const list = snapshot.docs.map(function (d) {
-            return d.data();
+            return Object.assign({ id: d.id }, d.data());
           });
           dashSales = list;
           reportSales = list;
