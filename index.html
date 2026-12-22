@@ -134,11 +134,12 @@
                     <button type="button" id="sellBtn">Add to cart</button>
           <p id="saleMsg" class="msg"></p>
 
-          <div id="cartBox" hidden>
+                   <div id="cartBox" hidden>
             <h3>Cart</h3>
             <div id="cartItems"></div>
             <p id="cartTotal"></p>
-                        <label>Customer type</label>
+
+            <label>Customer type</label>
             <select id="customerType">
               <option value="Retail">Retail (walk-in)</option>
               <option value="Wholesale">Wholesale</option>
@@ -153,6 +154,7 @@
               <option value="Bank">Bank</option>
               <option value="Credit">Credit (mkopo)</option>
             </select>
+
             <div id="networkBox" hidden>
               <label>Mobile network</label>
               <select id="payNetwork">
@@ -163,8 +165,9 @@
                 <option value="HaloPesa">Halotel (HaloPesa)</option>
               </select>
             </div>
+
             <div id="refBox" hidden>
-              <label>Transaction reference</label>
+              <label id="refLabel">Transaction reference</label>
               <input type="text" id="payRef" autocomplete="off">
             </div>
 
@@ -179,11 +182,11 @@
               <label>Date to pay</label>
               <input type="date" id="dueDate">
             </div>
+
             <button type="button" id="checkoutBtn">Complete sale</button>
           </div>
         </div>
       </section>
-
       <!-- TAB 3: STOCK -->
       <section id="tab-stock" class="tab-page">
         <div class="card">
