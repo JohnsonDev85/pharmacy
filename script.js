@@ -705,6 +705,7 @@ const tabTitles = {
   sell: "Sell Medicine",
   stock: "Stock",
   reports: "Reports",
+  payments: "Today's Payments",
   settings: "Settings"
 };
 
@@ -1220,8 +1221,7 @@ function renderPayments() {
     card = document.createElement("div");
     card.id = "paymentsCard";
     card.className = "card";
-    const alertsCard = document.getElementById("alertsCard");
-    alertsCard.parentNode.insertBefore(card, alertsCard);
+    document.getElementById("tab-payments").appendChild(card);
   }
 
   const today = new Date().toDateString();
