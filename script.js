@@ -58,6 +58,7 @@ let customMedicinesRef = null;
 
 // Functions that stop the live listeners (used when someone logs out)
 let stopListeners = [];
+let allExpenses = [];
 
 // Starter medicine list (NOT the official TMDA list)
 const medicines = [
@@ -705,6 +706,7 @@ const tabTitles = {
   sell: "Sell Medicine",
   stock: "Stock",
   reports: "Reports",
+  expenses: "Expenses",
   payments: "Today's Payments",
   settings: "Settings"
 };
@@ -1133,7 +1135,10 @@ function updateReports() {
   repCount.textContent = count;
   repSales.textContent = total.toLocaleString();
   repCost.textContent = cost.toLocaleString();
-  repProfit.textContent = (total - cost).toLocaleString();
+  const spent = allExpenses.reduce(function (sum, x) {
+    return !x.voided && inPeriod(x.spentAt, reportPeriod.value) ? sum + x.amount : sum;
+  }, 0);
+  repProfit.textContent = (total - cost - spent).toLocaleString();
 
   if (missingCost > 0) {
     repNote.textContent =
@@ -1245,6 +1250,27 @@ function renderPayments() {
     html += "</div>";
   });
   if (Object.keys(methods).length === 0) html += "<p>No sales today.</p>";
+
+  // Cash to hand over = cash sales - expenses, for each seller
+  const cash = {};
+  dashSales.forEach(function (s) {
+    if (s.voided || s.payment !== "Cash" || new Date(s.soldAt).toDateString() !== today) return;
+    const who = s.soldBy || "-";
+    if (!cash[who]) cash[who] = { sales: 0, spent: 0 };
+    cash[who].sales += s.amount;
+  });
+  (allExpenses || []).forEach(function (x) {
+    if (x.voided || new Date(x.spentAt).toDateString() !== today) return;
+    if (!cash[x.by]) cash[x.by] = { sales: 0, spent: 0 };
+    cash[x.by].spent += x.amount;
+  });
+  html += "<h2>Cash to hand over</h2>";
+  Object.keys(cash).forEach(function (who) {
+    const c = cash[who];
+    html += '<div class="alert-item soon">' + safe(who) + ": " + c.sales.toLocaleString() +
+      " - expenses " + c.spent.toLocaleString() +
+      " = <strong>TSh " + (c.sales - c.spent).toLocaleString() + "</strong></div>";
+  });
   card.innerHTML = html;
 }
 // ---------- DOWNLOAD REPORTS (CSV) ----------
@@ -1436,6 +1462,25 @@ function startListening() {
     );
   }
 
+  // Expenses: the manager reads all, a seller reads only their own
+  const expensesRef = collection(db, "shops", SHOP_ID, "expenses");
+  stopListeners.push(
+    onSnapshot(
+      userRole === "manager" ? expensesRef : query(expensesRef, where("uid", "==", auth.currentUser.uid)),
+      function (snapshot) {
+        allExpenses = snapshot.docs.map(function (d) {
+          return Object.assign({ id: d.id }, d.data());
+        });
+        renderExpenses();
+        renderPayments();
+        updateReports();
+      },
+      function (error) {
+        console.log("Could not load expenses:", error.message);
+      }
+    )
+  );
+
   // Medicines added by this shop
   stopListeners.push(
     onSnapshot(customMedicinesRef, function (snapshot) {
@@ -1465,6 +1510,8 @@ function stopListening() {
   dashBatches = [];
   dashSales = [];
   reportSales = [];
+  allExpenses = [];
+  renderExpenses();
 
   // Remove medicines that belonged to the previous shop
     cart = [];
@@ -1484,7 +1531,7 @@ function applyRole() {
   // Menu: the seller sees only Sell and Stock
   navButtons.forEach(function (btn) {
     const tab = btn.dataset.tab;
-    const allowed = isManager || tab === "sell" || tab === "stock";
+    const allowed = isManager || tab === "sell" || tab === "stock" || tab === "expenses";
     btn.style.display = allowed ? "" : "none";
   });
 
@@ -2024,4 +2071,63 @@ onAuthStateChanged(auth, async function (user) {
       await signOut(auth);
     }
   }
+});
+
+// ---------- EXPENSES ----------
+function renderExpenses() {
+  const box = document.getElementById("expList");
+  const today = new Date().toDateString();
+  const list = allExpenses.filter(function (x) {
+    return new Date(x.spentAt).toDateString() === today;
+  });
+  box.innerHTML = list.length === 0 ? "<p>No expenses today.</p>" : "";
+  list.forEach(function (x) {
+    const row = document.createElement("div");
+    row.className = "alert-item low";
+    row.textContent = x.by + " | " + x.type + " | TSh " + x.amount.toLocaleString() + " | " + x.note +
+      (x.voided ? " | DELETED: " + x.voidReason : "");
+    if (userRole === "manager" && !x.voided) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "delete-btn";
+      btn.textContent = "Delete";
+      btn.style.marginLeft = "8px";
+      btn.addEventListener("click", function () {
+        const reason = (prompt("Why are you deleting this expense?") || "").trim();
+        if (reason.length < 3) return;
+        updateDoc(doc(db, "shops", SHOP_ID, "expenses", x.id), { voided: true, voidReason: reason })
+          .catch(function (error) { alert("Could not delete: " + error.message); });
+      });
+      row.appendChild(btn);
+    }
+    box.appendChild(row);
+  });
+}
+
+document.getElementById("addExpenseBtn").addEventListener("click", function () {
+  const type = document.getElementById("expType").value.trim();
+  const amount = parseFloat(document.getElementById("expAmount").value);
+  const note = document.getElementById("expNote").value.trim();
+  const out = document.getElementById("expMsg");
+
+  if (!type || !(amount > 0) || !note) {
+    showAuthMessage(out, "Please fill in type, amount and description.", "error");
+    return;
+  }
+
+  addDoc(collection(db, "shops", SHOP_ID, "expenses"), {
+    type: type,
+    amount: amount,
+    note: note,
+    by: currentUsername,
+    uid: auth.currentUser.uid,
+    spentAt: new Date().toISOString()
+  }).catch(function (error) {
+    showAuthMessage(out, "Could not save: " + error.message, "error");
+  });
+
+  showAuthMessage(out, "Expense saved.", "ok");
+  document.getElementById("expType").value = "";
+  document.getElementById("expAmount").value = "";
+  document.getElementById("expNote").value = "";
 });
