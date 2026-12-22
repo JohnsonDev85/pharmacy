@@ -667,3 +667,7 @@ td {
 #changePassBtn {
   margin-top: 10px;
 }
+#sellerList input[type="checkbox"] {
+  width: auto;
+  margin-right: 6px;
+}
