@@ -138,6 +138,38 @@
             <h3>Cart</h3>
             <div id="cartItems"></div>
             <p id="cartTotal"></p>
+                        <label>Customer type</label>
+            <select id="customerType">
+              <option value="Retail">Retail (walk-in)</option>
+              <option value="Wholesale">Wholesale</option>
+              <option value="Institutional">Institutional</option>
+              <option value="Insurance">Insurance</option>
+            </select>
+
+            <label>Payment method</label>
+            <select id="payMethod">
+              <option value="Cash">Cash</option>
+              <option value="Lipa Namba">Lipa Namba (mobile money)</option>
+              <option value="Bank">Bank</option>
+              <option value="Credit">Credit (mkopo)</option>
+            </select>
+
+            <div id="refBox" hidden>
+              <label>Transaction reference</label>
+              <input type="text" id="payRef" autocomplete="off">
+            </div>
+
+            <div id="customerBox" hidden>
+              <label>Customer name</label>
+              <input type="text" id="customerName" autocomplete="off">
+              <label>Customer phone</label>
+              <input type="tel" id="customerPhone" autocomplete="off">
+            </div>
+
+            <div id="dueBox" hidden>
+              <label>Date to pay</label>
+              <input type="date" id="dueDate">
+            </div>
             <button type="button" id="checkoutBtn">Complete sale</button>
           </div>
         </div>
