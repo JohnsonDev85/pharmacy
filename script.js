@@ -50,6 +50,7 @@ const db = initializeFirestore(app, {
 // These are set after login, from the shop of the logged-in user
 let SHOP_ID = null;
 let userRole = null;
+let canAddStock = false;
 let currentUsername = "";
 let batchesRef = null;
 let salesRef = null;
@@ -304,11 +305,13 @@ function addStock() {
 
   // Save to Firestore (we do not wait, so it also works offline)
   addDoc(batchesRef, {
+   
     medicine: found,
     qty: qty,
     buyPrice: buyPrice,
     sellPrice: sellPrice,
     expiry: expiry,
+        addedBy: currentUsername,
     createdAt: new Date().toISOString()
   }).catch(function (error) {
     showMessage("Could not save: " + error.message, "error");
@@ -1224,6 +1227,13 @@ function watchActivation() {
 // Start reading the data of the logged-in user's shop
 function startListening() {
   watchActivation();
+    // Watch my own permission
+  stopListeners.push(
+    onSnapshot(doc(db, "users", auth.currentUser.uid), function (snap) {
+      canAddStock = snap.exists() && snap.data().canAddStock === true;
+      applyRole();
+    })
+  );
   // Stock (used by Stock, Sell and Dashboard)
   stopListeners.push(
     onSnapshot(
@@ -1284,7 +1294,7 @@ function startListening() {
 
 // Stop reading and clear the screen (used when someone logs out)
 function stopListening() {
-    lockScreen.style.display = "none";
+      canAddStock = false; lockScreen.style.display = "none";
   stopListeners.forEach(function (stop) {
     stop();
   });
@@ -1320,8 +1330,7 @@ function applyRole() {
   // Stock page: only the manager can add new stock
   const addStockCard = document.querySelector("#tab-stock .card");
   if (addStockCard) {
-    addStockCard.style.display = isManager ? "" : "none";
-  }
+        addStockCard.style.display = isManager || canAddStock ? "" : "none";
 }
 const PROFILE_KEY = "pharmasmart-profile";
 
@@ -1434,6 +1443,20 @@ async function loadSellers() {
       if (d.data().role !== "seller") return;
       const li = document.createElement("li");
       li.textContent = d.data().username;
+            const box = document.createElement("input");
+      box.type = "checkbox";
+      box.checked = d.data().canAddStock === true;
+      box.addEventListener("change", function () {
+        updateDoc(doc(db, "users", d.id), { canAddStock: box.checked })
+          .catch(function (error) {
+            box.checked = !box.checked;
+            showAuthMessage(sellerMsg, "Could not save: " + error.message, "error");
+          });
+      });
+
+      const label = document.createElement("label");
+      label.append(box, " Can add stock");
+      li.appendChild(label);
       sellerList.appendChild(li);
     });
   } catch (error) {
