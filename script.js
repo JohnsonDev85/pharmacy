@@ -530,13 +530,62 @@ cartItems.addEventListener("click", function (e) {
   }
 });
 
+const customerType = document.getElementById("customerType");
+const payMethod = document.getElementById("payMethod");
+const payRef = document.getElementById("payRef");
+const customerName = document.getElementById("customerName");
+const customerPhone = document.getElementById("customerPhone");
+const dueDate = document.getElementById("dueDate");
+
+// Show only the boxes that are needed
+function updatePayFields() {
+  const method = payMethod.value;
+  document.getElementById("refBox").hidden = method !== "Lipa Namba" && method !== "Bank";
+  document.getElementById("customerBox").hidden = method !== "Credit" && customerType.value === "Retail";
+  document.getElementById("dueBox").hidden = method !== "Credit";
+}
+payMethod.addEventListener("change", updatePayFields);
+customerType.addEventListener("change", updatePayFields);
+
+// Stop typed text from being read as HTML
+function safe(text) {
+  return String(text || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
 function completeSale() {
   if (cart.length === 0) return;
+
+  const method = payMethod.value;
+  const type = customerType.value;
+  const needRef = method === "Lipa Namba" || method === "Bank";
+  const needCustomer = method === "Credit" || type !== "Retail";
+
+  const info = {
+    payment: method,
+    customerType: type,
+    payRef: needRef ? payRef.value.trim() : "",
+    customerName: needCustomer ? customerName.value.trim() : "",
+    customerPhone: needCustomer ? customerPhone.value.trim() : "",
+    dueDate: method === "Credit" ? dueDate.value : ""
+  };
+
+  if (needRef && !info.payRef) {
+    showSaleMessage("Please enter the transaction reference.", "error");
+    return;
+  }
+  if (needCustomer && !info.customerName) {
+    showSaleMessage("Please enter the customer name.", "error");
+    return;
+  }
+  if (method === "Credit" && (!info.customerPhone || !info.dueDate)) {
+    showSaleMessage("Credit needs a phone number and a date to pay.", "error");
+    return;
+  }
 
   const wb = writeBatch(db);
   const soldAt = new Date().toISOString();
   const receiptNo = "R" + Date.now().toString().slice(-8);
-    const lines = [];
+  const lines = [];
   let total = 0;
 
   for (const c of cart) {
@@ -551,7 +600,7 @@ function completeSale() {
       wb.update(doc(batchesRef, item.batchId), { qty: increment(-item.qty) });
     });
 
-    wb.set(doc(salesRef), {
+    wb.set(doc(salesRef), Object.assign({
       medicine: c.medicine,
       qty: c.qty,
       amount: plan.amount,
@@ -559,10 +608,10 @@ function completeSale() {
       soldAt: soldAt,
       soldBy: currentUsername,
       receiptNo: receiptNo
-    });
+    }, info));
 
     total += plan.amount;
-        lines.push({ medicine: c.medicine, qty: c.qty, amount: plan.amount });
+    lines.push({ medicine: c.medicine, qty: c.qty, amount: plan.amount });
   }
 
   // We do not wait, so it also works offline
@@ -573,7 +622,13 @@ function completeSale() {
   cart = [];
   renderCart();
   showSaleMessage("Sale complete (" + receiptNo + "). Total: TSh " + total.toLocaleString(), "ok");
-    showReceipt(receiptNo, soldAt, lines, total);
+  showReceipt(receiptNo, soldAt, lines, total);
+
+  // Reset for the next customer
+  customerType.value = "Retail";
+  payMethod.value = "Cash";
+  payRef.value = customerName.value = customerPhone.value = dueDate.value = "";
+  updatePayFields();
 }
 // ---------- RECEIPT ----------
 const receiptModal = document.getElementById("receiptModal");
@@ -594,7 +649,12 @@ function showReceipt(receiptNo, soldAt, lines, total) {
     "<h2>" + shopName + "</h2>" +
     "<p>Receipt: " + receiptNo + "<br>" +
     "Date: " + new Date(soldAt).toLocaleString("en-GB") + "<br>" +
-    "Seller: " + currentUsername + "</p>" +
+        "Seller: " + currentUsername + "<br>" +
+    "Payment: " + safe(payMethod.value) +
+    (payMethod.value === "Credit" ? " (pay by " + safe(dueDate.value) + ")" : "") +
+    (customerName.value && (payMethod.value === "Credit" || customerType.value !== "Retail")
+      ? "<br>Customer: " + safe(customerName.value) : "") +
+    "</p>" +
     "<table><thead><tr><th>Medicine</th><th>Qty</th><th>TSh</th></tr></thead>" +
     "<tbody>" + rows + "</tbody></table>" +
     "<p><strong>Total: TSh " + total.toLocaleString() + "</strong></p>" +
