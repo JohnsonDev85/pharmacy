@@ -1328,9 +1328,11 @@ function applyRole() {
   });
 
   // Stock page: only the manager can add new stock
+    // Stock page: manager, or a seller with permission
   const addStockCard = document.querySelector("#tab-stock .card");
   if (addStockCard) {
-        addStockCard.style.display = isManager || canAddStock ? "" : "none";
+    addStockCard.style.display = isManager || canAddStock ? "" : "none";
+  }
 }
 const PROFILE_KEY = "pharmasmart-profile";
 
