@@ -695,10 +695,33 @@ addBtn.addEventListener("click", addStock);
 fillMedicineList();
 renderStock();
 
-// ---------- OFFLINE: register service worker ----------
+// ---------- OFFLINE AND UPDATES ----------
 if ("serviceWorker" in navigator) {
-  navigator.serviceWorker.register("sw.js").catch(function (error) {
-    console.log("Service worker error:", error);
+  const hadOldVersion = !!navigator.serviceWorker.controller;
+
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+    .then(function (reg) {
+      // Look for an update when the user comes back to the app, and every 30 minutes
+      const check = function () { reg.update().catch(function () {}); };
+      document.addEventListener("visibilitychange", function () {
+        if (!document.hidden) check();
+      });
+      setInterval(check, 30 * 60 * 1000);
+    })
+    .catch(function (error) {
+      console.log("Service worker error:", error);
+    });
+
+  // A new version has taken over: offer it to the user
+  navigator.serviceWorker.addEventListener("controllerchange", function () {
+    if (!hadOldVersion || document.getElementById("updateBtn")) return;
+    const btn = document.createElement("button");
+    btn.id = "updateBtn";
+    btn.type = "button";
+    btn.textContent = "🔄 New update ready. Tap to update";
+    btn.style.cssText = "position:fixed;top:8px;left:8px;right:8px;width:auto;margin:0;z-index:10000;background:#f97316;";
+    btn.addEventListener("click", function () { location.reload(); });
+    document.body.appendChild(btn);
   });
 }
 
