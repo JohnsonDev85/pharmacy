@@ -1,4 +1,4 @@
-const CACHE_NAME = "pharmacy-v23"; // Change this number on every update
+const CACHE_NAME = "pharmacy-v30"; // Change this number on every update
 const SDK_CACHE = "pharmacy-sdk";
 const APP_FILES = ["./", "index.html", "style.css", "script.js", "manifest.json", "icon-192.png", "icon-512.png"];
 
@@ -31,12 +31,13 @@ self.addEventListener("fetch", function (event) {
   const url = new URL(req.url);
 
   // Firebase library: the version is in the address, so the saved copy is used first
-  if (url.hostname === "www.gstatic.com" && url.pathname.startsWith("/firebasejs/")) {
+  if ((url.hostname === "www.gstatic.com" && url.pathname.startsWith("/firebasejs/")) ||
+      url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
     event.respondWith(
       caches.open(SDK_CACHE).then(function (cache) {
         return cache.match(req).then(function (saved) {
           return saved || fetch(req).then(function (res) {
-            if (res.ok) cache.put(req, res.clone());
+            if (res.ok || res.type === "opaque") cache.put(req, res.clone());
             return res;
           });
         });
