@@ -1,4 +1,4 @@
-const CACHE_NAME = "pharmacy-v22"; // Change this number on every update
+const CACHE_NAME = "pharmacy-v23"; // Change this number on every update
 const SDK_CACHE = "pharmacy-sdk";
 const APP_FILES = ["./", "index.html", "style.css", "script.js", "manifest.json", "icon-192.png", "icon-512.png"];
 
