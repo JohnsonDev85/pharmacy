@@ -63,6 +63,8 @@ let allPurchases = [];
 let canPurchase = false;
 let purchasesOn = false;
 let poDraft = [];
+let mySales = [];
+let closings = [];
 
 // Starter medicine list (NOT the official TMDA list)
 const medicines = [
@@ -712,6 +714,7 @@ const tabTitles = {
   reports: "Reports",
   expenses: "Expenses",
   purchases: "Purchase Orders",
+  closing: "Close Day",
   payments: "Today's Payments",
   settings: "Settings"
 };
@@ -1485,6 +1488,7 @@ function startListening() {
         });
         renderExpenses();
         renderPayments();
+        renderClosing();
         updateReports();
       },
       function (error) {
@@ -1492,6 +1496,27 @@ function startListening() {
       }
     )
   );
+
+  // Closings, and the seller's own sales
+  const closingsRef = collection(db, "shops", SHOP_ID, "closings");
+  stopListeners.push(onSnapshot(
+    userRole === "manager" ? closingsRef : query(closingsRef, where("uid", "==", auth.currentUser.uid)),
+    function (snap) {
+      closings = snap.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); });
+      renderClosing();
+    },
+    function (error) { console.log("Closings:", error.message); }
+  ));
+  if (userRole !== "manager") {
+    stopListeners.push(onSnapshot(
+      query(salesRef, where("soldBy", "==", currentUsername)),
+      function (snap) {
+        mySales = snap.docs.map(function (d) { return d.data(); });
+        renderClosing();
+      },
+      function (error) { console.log("My sales:", error.message); }
+    ));
+  }
 
   // Medicines added by this shop
   stopListeners.push(
@@ -1530,6 +1555,9 @@ function stopListening() {
   poDraft = [];
   renderDraft();
   renderPurchases();
+  mySales = [];
+  closings = [];
+  document.getElementById("closingBox").innerHTML = "";
 
   // Remove medicines that belonged to the previous shop
     cart = [];
@@ -1549,7 +1577,7 @@ function applyRole() {
   // Menu: the seller sees only Sell and Stock
   navButtons.forEach(function (btn) {
     const tab = btn.dataset.tab;
-    const allowed = isManager || tab === "sell" || tab === "stock" || tab === "expenses" || (tab === "purchases" && canPurchase);
+    const allowed = isManager || tab === "sell" || tab === "stock" || tab === "expenses" || tab === "closing" || (tab === "purchases" && canPurchase);
     btn.style.display = allowed ? "" : "none";
   });
 
@@ -2182,6 +2210,7 @@ function watchPurchases() {
     });
     renderPurchases();
     renderPayments();
+    renderClosing();
   }, failed));
   stopListeners.push(onSnapshot(shopCol("vendors"), function (snap) {
     document.getElementById("vendorList").innerHTML = snap.docs.map(function (d) {
@@ -2323,4 +2352,104 @@ function receivePurchase(p, div) {
     receivedBy: currentUsername, receivedAt: new Date().toISOString()
   });
   wb.commit().catch(function (error) { poMessage("Could not receive: " + error.message, "error"); });
+}
+
+// ---------- DAILY CLOSING ----------
+// Everything the seller did since their last closing
+function mySummary() {
+  const last = closings.reduce(function (t, c) { return c.at > t ? c.at : t; }, "");
+  const sum = { from: last, methods: {}, items: {}, cash: 0, expenses: 0, purchases: 0, count: 0 };
+
+  mySales.forEach(function (s) {
+    if (s.voided || s.soldAt <= last) return;
+    const name = s.network || s.payment || "Cash";
+    sum.methods[name] = (sum.methods[name] || 0) + s.amount;
+    sum.items[s.medicine] = (sum.items[s.medicine] || 0) + s.qty;
+    if (name === "Cash") sum.cash += s.amount;
+    sum.count++;
+  });
+  allExpenses.forEach(function (x) {
+    if (x.voided || x.spentAt <= last || x.by !== currentUsername) return;
+    sum.expenses += x.amount;
+    sum.count++;
+  });
+  allPurchases.forEach(function (p) {
+    if (p.status !== "paid" || p.paidFrom !== "Cash" || p.paidAt <= last || p.paidBy !== currentUsername) return;
+    sum.purchases += p.total;
+    sum.count++;
+  });
+  sum.expected = sum.cash - sum.expenses - sum.purchases;
+  return sum;
+}
+
+function money(n) {
+  return "TSh " + (n || 0).toLocaleString();
+}
+
+function summaryHtml(c) {
+  let html = "<h3>Sales by payment method</h3>";
+  Object.keys(c.methods).forEach(function (name) {
+    html += "<p>" + safe(name) + ": " + money(c.methods[name]) + "</p>";
+  });
+  html += "<h3>Dispensed items</h3>";
+  Object.keys(c.items).forEach(function (name) {
+    html += "<p>" + c.items[name] + " x " + safe(name) + "</p>";
+  });
+  return html + "<p>Cash sales: " + money(c.cash) + "<br>Expenses: " + money(c.expenses) +
+    "<br>Purchases paid in cash: " + money(c.purchases) +
+    "<br><strong>Cash to hand over: " + money(c.expected) + "</strong></p>";
+}
+
+function renderClosing() {
+  const box = document.getElementById("closingBox");
+  box.innerHTML = "";
+  const addCard = function (html) {
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = html;
+    box.appendChild(card);
+    return card;
+  };
+
+  if (userRole === "seller") {
+    const sum = mySummary();
+    const card = addCard("<h2>My account</h2>" + summaryHtml(sum) +
+      (sum.count ? '<button type="button">Hand over</button>' : "<p>Nothing to hand over.</p>"));
+    const btn = card.querySelector("button");
+    if (btn) btn.addEventListener("click", function () {
+      if (!confirm("Hand over " + money(sum.expected) + " to the manager?")) return;
+      addDoc(collection(db, "shops", SHOP_ID, "closings"), Object.assign({}, sum, {
+        by: currentUsername, uid: auth.currentUser.uid,
+        at: new Date().toISOString(), status: "pending"
+      })).catch(function (error) { alert("Could not hand over: " + error.message); });
+    });
+  }
+
+  closings.slice().sort(function (a, b) { return b.at.localeCompare(a.at); }).slice(0, 30).forEach(function (c) {
+    let html = "<h2>" + safe(c.by) + " | " + new Date(c.at).toLocaleString("en-GB") + "</h2>";
+    if (c.status === "confirmed") {
+      html += "<p>Expected: " + money(c.expected) + "<br>Received: " + money(c.received) +
+        "<br><strong>Difference: " + money(c.difference) + "</strong> " + safe(c.note) + "</p>";
+    } else if (userRole === "manager") {
+      html += summaryHtml(c) + '<label>Cash received</label><input type="number" min="0">' +
+        '<label>Reason (if there is a difference)</label><input type="text">' +
+        '<button type="button">Confirm</button>';
+    } else {
+      html += "<p>" + money(c.expected) + " - waiting for the manager.</p>";
+    }
+    const card = addCard(html);
+    const btn = card.querySelector("button");
+    if (btn) btn.addEventListener("click", function () {
+      const inputs = card.querySelectorAll("input");
+      const received = parseFloat(inputs[0].value);
+      const note = inputs[1].value.trim();
+      if (!(received >= 0)) { alert("Enter the cash received."); return; }
+      const difference = received - c.expected;
+      if (difference !== 0 && !note) { alert("Write the reason for the difference."); return; }
+      updateDoc(doc(db, "shops", SHOP_ID, "closings", c.id), {
+        status: "confirmed", received: received, difference: difference, note: note,
+        confirmedBy: currentUsername
+      }).catch(function (error) { alert("Could not confirm: " + error.message); });
+    });
+  });
 }
