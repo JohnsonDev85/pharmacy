@@ -738,6 +738,7 @@ const tabTitles = {
   expenses: "Expenses",
   purchases: "Purchase Orders",
   closing: "Close Day",
+  dispensed: "Dispensed Items",
   payments: "Today's Payments",
   settings: "Settings"
 };
@@ -1125,6 +1126,7 @@ function renderHistory() {
   });
 }
 function updateReports() {
+  renderDispensed();
     renderHistory();
   let count = 0;
   let total = 0;
@@ -1296,9 +1298,11 @@ function renderPayments() {
     cash[x.by].spent += x.amount;
   });
   (allPurchases || []).forEach(function (p) {
-    if (p.status !== "paid" || p.paidFrom !== "Cash" || new Date(p.paidAt).toDateString() !== today) return;
-    if (!cash[p.paidBy]) cash[p.paidBy] = { sales: 0, spent: 0 };
-    cash[p.paidBy].spent += p.total;
+    paymentsOf(p).forEach(function (x) {
+      if (x.paidFrom !== "Cash" || new Date(x.paidAt).toDateString() !== today) return;
+      if (!cash[x.paidBy]) cash[x.paidBy] = { sales: 0, spent: 0 };
+      cash[x.paidBy].spent += x.amount;
+    });
   });
   html += "<h2>Cash to hand over</h2>";
   Object.keys(cash).forEach(function (who) {
@@ -1600,7 +1604,7 @@ function applyRole() {
   // Menu: the seller sees only Sell and Stock
   navButtons.forEach(function (btn) {
     const tab = btn.dataset.tab;
-    const allowed = isManager || tab === "sell" || tab === "stock" || tab === "expenses" || tab === "closing" || (tab === "purchases" && canPurchase);
+    const allowed = isManager || tab === "sell" || tab === "stock" || tab === "expenses" || tab === "closing" || tab === "dashboard" || tab === "dispensed" || (tab === "purchases" && canPurchase);
     btn.style.display = allowed ? "" : "none";
   });
 
@@ -1638,7 +1642,7 @@ function openShop(profile) {
   document.title = profile.shopName + " - PharmaSmart";
 
     applyRole();
-  showTab(userRole === "manager" ? "dashboard" : "sell");
+  showTab("dashboard");
   startListening();
     loadSellers();
 }
@@ -2247,45 +2251,95 @@ function poMessage(text, type) {
 }
 
 function renderDraft() {
-  document.getElementById("poLines").innerHTML = poDraft.map(function (l) {
-    return '<div class="alert-item low">' + l.qty + " x " + safe(l.medicine) + "</div>";
+  let total = 0;
+  let html = poDraft.map(function (l) {
+    let text = l.qty + " x " + safe(l.medicine);
+    if (l.expiry) {
+      total += l.qty * l.buyPrice;
+      text += " @ " + l.buyPrice.toLocaleString() + " (exp " + l.expiry + ")";
+    }
+    return '<div class="alert-item low">' + text + "</div>";
   }).join("");
+  if (total) html += "<p><strong>Grand total: TSh " + total.toLocaleString() + "</strong></p>";
+  document.getElementById("poLines").innerHTML = html;
 }
 
+function field(id) {
+  return document.getElementById(id).value.trim();
+}
+
+document.getElementById("poInstant").addEventListener("change", function (e) {
+  document.getElementById("poExtra").hidden = !e.target.checked;
+  poDraft = [];
+  renderDraft();
+});
+
 document.getElementById("poAddBtn").addEventListener("click", function () {
-  const typed = document.getElementById("poMedicine").value.trim().toLowerCase();
-  const qty = parseInt(document.getElementById("poQty").value, 10);
+  const typed = field("poMedicine").toLowerCase();
+  const qty = parseInt(field("poQty"), 10);
   const found = medicines.find(function (m) { return m.toLowerCase() === typed; });
   if (!found || !(qty > 0)) {
     poMessage("Choose a medicine from the list and enter a quantity.", "error");
     return;
   }
-  poDraft.push({ medicine: found, qty: qty });
+  const line = { medicine: found, qty: qty };
+  if (document.getElementById("poInstant").checked) {
+    line.expiry = field("poExpiry");
+    line.buyPrice = parseFloat(field("poBuy"));
+    line.sellPrice = parseFloat(field("poSell"));
+    if (!line.expiry || daysUntil(line.expiry) < 0 || !(line.buyPrice >= 0) || !(line.sellPrice >= 0)) {
+      poMessage("Check the expiry date (not expired) and both prices.", "error");
+      return;
+    }
+  }
+  poDraft.push(line);
   renderDraft();
-  document.getElementById("poMedicine").value = "";
-  document.getElementById("poQty").value = "";
+  ["poMedicine", "poQty", "poExpiry", "poBuy", "poSell"].forEach(function (id) {
+    document.getElementById(id).value = "";
+  });
 });
 
 document.getElementById("poSaveBtn").addEventListener("click", function () {
-  const vendor = document.getElementById("poVendor").value.trim();
-  const date = document.getElementById("poDate").value;
-  const billNo = document.getElementById("poBill").value.trim();
+  const vendor = field("poVendor");
+  const date = field("poDate");
+  const billNo = field("poBill");
   if (!vendor || !date || !billNo || poDraft.length === 0) {
     poMessage("Fill in vendor, date, bill number and at least one medicine.", "error");
     return;
   }
+  const instant = document.getElementById("poInstant").checked;
   const wb = writeBatch(db);
-  wb.set(doc(shopCol("vendors"), vendor.toLowerCase().replace(/\//g, "-")), { name: vendor });
-  wb.set(doc(shopCol("purchases")), {
+  const order = {
     vendor: vendor, date: date, billNo: billNo, lines: poDraft,
-    status: "ordered", by: currentUsername, uid: auth.currentUser.uid
-  });
+    status: instant ? "received" : "ordered", by: currentUsername, uid: auth.currentUser.uid
+  };
+  if (instant) {
+    order.total = 0;
+    poDraft.forEach(function (l) {
+      order.total += l.qty * l.buyPrice;
+      wb.set(doc(batchesRef), Object.assign({
+        addedBy: currentUsername, createdAt: new Date().toISOString()
+      }, l));
+    });
+  }
+  wb.set(doc(shopCol("vendors"), vendor.toLowerCase().replace(/\//g, "-")), { name: vendor });
+  wb.set(doc(shopCol("purchases")), order);
   wb.commit().catch(function (error) { poMessage("Could not save: " + error.message, "error"); });
   poDraft = [];
   renderDraft();
   ["poVendor", "poDate", "poBill"].forEach(function (id) { document.getElementById(id).value = ""; });
-  poMessage("Purchase order saved.", "ok");
+  poMessage(instant ? "Purchase saved and stock added." : "Purchase order saved.", "ok");
 });
+
+// Every payment made on a purchase (also the ones made before installments)
+function paymentsOf(p) {
+  if (p.installments) {
+    return p.installments.filter(function (i) { return i.paidAt; });
+  }
+  return p.status === "paid"
+    ? [{ amount: p.total, paidAt: p.paidAt, paidBy: p.paidBy, paidFrom: p.paidFrom }]
+    : [];
+}
 
 function renderPurchases() {
   const box = document.getElementById("poList");
@@ -2311,30 +2365,84 @@ function renderPurchases() {
         '<label>Selling price (each)</label><input type="number" id="s-' + p.id + i + '" value="' + (old ? old.sellPrice : "") + '">';
     });
 
+    const plan = p.installments || [];
     if (p.status === "ordered") {
       html += '<button type="button" class="po-receive">Receive batch</button>';
     } else {
-      html += "<p><strong>Bill total: TSh " + p.total.toLocaleString() + "</strong></p>";
-      if (p.status === "received") {
-        html += '<label>Pay from</label><select id="pay-' + p.id + '">' +
-          '<option value="Cash">Cash from sales</option><option value="Mobile money">Mobile money</option>' +
-          '<option value="Bank">Bank</option></select>' +
-          '<button type="button" class="po-pay">Pay bill</button>';
-      } else {
-        html += "<p>Paid from " + safe(p.paidFrom) + " by " + safe(p.paidBy) + "</p>";
+      const paid = paymentsOf(p).reduce(function (n, x) { return n + x.amount; }, 0);
+      html += "<p><strong>Bill: " + money(p.total) + " | Paid: " + money(paid) +
+        " | Due: " + money(p.total - paid) + "</strong></p>";
+
+      if (p.status === "received" && !p.installments) {
+        html += '<label>Bill date</label><input type="date" class="bill-date">' +
+          '<label>Bill number</label><input type="text" class="bill-no">' +
+          "<p>Installments (the total must equal the bill)</p><div class=\"rows\"></div>" +
+          '<button type="button" class="po-row">+ Add installment</button>' +
+          '<button type="button" class="po-bill">Save bill</button>';
       }
+      plan.forEach(function (x, i) {
+        let state = "Paid from " + safe(x.paidFrom) + " by " + safe(x.paidBy);
+        if (!x.paidAt) {
+          const days = daysUntil(x.due);
+          state = days < 0 ? '<span class="badge expired">OVERDUE</span>'
+            : days <= 3 ? '<span class="badge soon">Due in ' + days + " days</span>" : "Not paid";
+          state += ' <select><option value="Cash">Cash from sales</option><option>Mobile money</option>' +
+            '<option>Bank</option></select> <button type="button" class="delete-btn po-pay" data-i="' + i + '">Pay</button>';
+        }
+        html += '<div class="inst">' + safe(x.due) + " | " + money(x.amount) + " | " + state + "</div>";
+      });
     }
     div.innerHTML = html;
 
+    const save = function (changes) {
+      updateDoc(doc(shopCol("purchases"), p.id), changes)
+        .catch(function (error) { poMessage("Could not save: " + error.message, "error"); });
+    };
+
     const receive = div.querySelector(".po-receive");
     if (receive) receive.addEventListener("click", function () { receivePurchase(p, div); });
-    const pay = div.querySelector(".po-pay");
-    if (pay) pay.addEventListener("click", function () {
-      const from = div.querySelector("select").value;
-      if (!confirm("Pay TSh " + p.total.toLocaleString() + " from " + from + "?")) return;
-      updateDoc(doc(shopCol("purchases"), p.id), {
-        status: "paid", paidFrom: from, paidBy: currentUsername, paidAt: new Date().toISOString()
-      }).catch(function (error) { poMessage("Could not pay: " + error.message, "error"); });
+
+    const rows = div.querySelector(".rows");
+    if (rows) {
+      const addRow = function (amount) {
+        const row = document.createElement("div");
+        row.className = "row";
+        row.innerHTML = '<div><label>Due date</label><input type="date"></div>' +
+          '<div><label>Amount</label><input type="number" min="1"></div>';
+        row.querySelector('[type="number"]').value = amount;
+        rows.appendChild(row);
+      };
+      addRow(p.total);
+      div.querySelector(".bill-date").value = p.date;
+      div.querySelector(".bill-no").value = p.billNo;
+      div.querySelector(".po-row").addEventListener("click", function () { addRow(""); });
+      div.querySelector(".po-bill").addEventListener("click", function () {
+        const billDate = div.querySelector(".bill-date").value;
+        const billNo = div.querySelector(".bill-no").value.trim();
+        const items = Array.from(rows.children).map(function (row) {
+          const inputs = row.querySelectorAll("input");
+          return { due: inputs[0].value, amount: parseFloat(inputs[1].value) };
+        });
+        const sum = items.reduce(function (n, x) { return n + x.amount; }, 0);
+        const complete = items.every(function (x) { return x.due && x.amount > 0; });
+        if (!billDate || !billNo || !complete || Math.abs(sum - p.total) > 0.5) {
+          alert("Fill in the bill date, number and every installment. The total must be " + money(p.total));
+          return;
+        }
+        save({ billDate: billDate, billNo: billNo, installments: items });
+      });
+    }
+
+    div.querySelectorAll(".po-pay").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        const i = Number(btn.dataset.i);
+        const from = btn.parentNode.querySelector("select").value;
+        if (!confirm("Pay " + money(plan[i].amount) + " from " + from + "?")) return;
+        const next = plan.map(function (x) { return Object.assign({}, x); });
+        Object.assign(next[i], { paidFrom: from, paidBy: currentUsername, paidAt: new Date().toISOString() });
+        const done = next.every(function (x) { return x.paidAt; });
+        save({ installments: next, status: done ? "paid" : "received" });
+      });
     });
     box.appendChild(div);
   });
@@ -2397,9 +2505,11 @@ function mySummary() {
     sum.count++;
   });
   allPurchases.forEach(function (p) {
-    if (p.status !== "paid" || p.paidFrom !== "Cash" || p.paidAt <= last || p.paidBy !== currentUsername) return;
-    sum.purchases += p.total;
-    sum.count++;
+    paymentsOf(p).forEach(function (x) {
+      if (x.paidFrom !== "Cash" || x.paidAt <= last || x.paidBy !== currentUsername) return;
+      sum.purchases += x.amount;
+      sum.count++;
+    });
   });
   sum.expected = sum.cash - sum.expenses - sum.purchases;
   return sum;
@@ -2424,6 +2534,8 @@ function summaryHtml(c) {
 }
 
 function renderClosing() {
+  renderMyDashboard();
+  renderDispensed();
   const box = document.getElementById("closingBox");
   box.innerHTML = "";
   const addCard = function (html) {
@@ -2476,3 +2588,69 @@ function renderClosing() {
     });
   });
 }
+
+// ---------- SELLER DASHBOARD ----------
+// Money since the last hand over, so it reads zero after closing
+function renderMyDashboard() {
+  const isSeller = userRole === "seller";
+  document.querySelector("#tab-dashboard .stats").style.display = isSeller ? "none" : "";
+  document.getElementById("alertsCard").style.display = isSeller ? "none" : "";
+  const box = document.getElementById("myDash");
+  if (!isSeller) {
+    box.innerHTML = "";
+    return;
+  }
+
+  const sum = mySummary();
+  let total = 0;
+  Object.keys(sum.methods).forEach(function (name) { total += sum.methods[name]; });
+  const credit = sum.methods.Credit || 0;
+  const tile = function (css, label, value) {
+    return '<div class="stat ' + css + '"><div class="stat-label">' + label +
+      '</div><div class="stat-value">' + value.toLocaleString() + "</div></div>";
+  };
+  box.innerHTML = '<div class="stats">' +
+    tile("stat-green", "My sales (TSh)", total) +
+    tile("stat-blue", "Cash to hand over", sum.expected) +
+    tile("stat-blue", "Mobile and bank", total - sum.cash - credit) +
+    tile("stat-orange", "Credit", credit) +
+    tile("stat-red", "Expenses", sum.expenses) + "</div>";
+}
+
+// ---------- DISPENSED ITEMS ----------
+function renderDispensed() {
+  const body = document.getElementById("dispBody");
+  const from = document.getElementById("dispFrom");
+  const to = document.getElementById("dispTo");
+  const today = new Date().toLocaleDateString("en-CA");
+  if (!from.value) from.value = today;
+  if (!to.value) to.value = today;
+  const search = document.getElementById("dispSearch").value.trim().toLowerCase();
+
+  const list = (userRole === "manager" ? reportSales : mySales).filter(function (s) {
+    const day = new Date(s.soldAt).toLocaleDateString("en-CA");
+    return !s.voided && day >= from.value && day <= to.value &&
+      s.medicine.toLowerCase().indexOf(search) !== -1;
+  }).sort(function (a, b) { return b.soldAt.localeCompare(a.soldAt); });
+
+  body.innerHTML = list.length === 0 ? '<tr><td colspan="7">Nothing dispensed.</td></tr>' : "";
+
+  list.forEach(function (s) {
+    const left = batches.reduce(function (n, b) {
+      return b.medicine === s.medicine ? n + b.qty : n;
+    }, 0);
+    (s.items || []).forEach(function (item) {
+      const row = document.createElement("tr");
+      row.innerHTML = "<td>" + new Date(s.soldAt).toLocaleString("en-GB") + "</td>" +
+        "<td>" + safe(s.medicine) + "</td><td>" + safe(item.expiry) + "</td>" +
+        "<td>" + item.qty + "</td><td>" + left + "</td>" +
+        "<td>" + (item.qty * item.sellPrice).toLocaleString() + "</td>" +
+        "<td>" + safe(s.soldBy) + "</td>";
+      body.appendChild(row);
+    });
+  });
+}
+
+["dispSearch", "dispFrom", "dispTo"].forEach(function (id) {
+  document.getElementById(id).addEventListener("input", renderDispensed);
+});
