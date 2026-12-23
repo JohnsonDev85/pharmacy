@@ -679,3 +679,53 @@ td {
   border-radius: 6px;
   background: #fff;
 }
+
+/* ========== PROFESSIONAL THEME ========== */
+body { font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 14px; line-height: 1.5; background: #f6f7f9; color: #1f2937; -webkit-font-smoothing: antialiased; }
+input, select, button { font-family: inherit; }
+.topbar h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+h2, .auth-box h2 { font-size: 15px; font-weight: 600; }
+h3, .alert-section h3 { font-size: 13px; font-weight: 600; color: #374151; }
+label { font-size: 12.5px; font-weight: 500; color: #4b5563; }
+input, select, #cartBox select, #reportPeriod { width: 100%; height: 40px; padding: 0 12px; font-size: 14px; border: 1px solid #d1d5db; border-radius: 8px; background: #fff; }
+input[type="checkbox"] { width: auto; height: auto; }
+input:focus, select:focus { outline: 2px solid #0f766e; outline-offset: 1px; }
+button { min-height: 40px; padding: 8px 16px; font-size: 14px; font-weight: 500; border-radius: 8px; }
+.card { padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: none; }
+.main { padding: 24px; }
+.tab-page { max-width: 1100px; }
+.sidebar { background: #0b2f2c; }
+.brand { font-size: 16px; font-weight: 600; }
+.nav-btn { font-size: 13.5px; font-weight: 500; }
+.nav-btn .icon { font-size: 16px; }
+.stat, .stat-blue, .stat-green, .stat-orange, .stat-red { background: #fff; color: #111827; border: 1px solid #e5e7eb; border-left: 4px solid #0f766e; }
+.stat-blue { border-left-color: #2563eb; }
+.stat-orange { border-left-color: #d97706; }
+.stat-red { border-left-color: #dc2626; }
+.stat-label { font-size: 12px; color: #6b7280; }
+.stat-value { font-size: 22px; font-weight: 600; }
+table { font-size: 13px; }
+th { font-size: 11.5px; font-weight: 600; color: #6b7280; text-transform: uppercase; letter-spacing: 0.04em; background: #f9fafb; }
+td, .stat-value, #cartTotal { font-variant-numeric: tabular-nums; }
+@media (max-width: 700px) {
+  .main { padding: 14px 14px 90px; }
+  .sidebar { overflow-x: auto; }
+  .nav { justify-content: flex-start; }
+  .nav-btn { min-width: 68px; font-size: 10.5px; }
+  input, select { font-size: 16px; }
+}
+
+/* ========== GENERAL REPORT (PDF) ========== */
+#printReport { display: none; }
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body.printing-report { background: #fff; }
+  body.printing-report > #receiptModal { display: none !important; }
+  body.printing-report > #printReport { display: block !important; font-size: 11px; color: #000; }
+  #printReport h1 { margin: 0; font-size: 18px; }
+  #printReport h2 { margin: 16px 0 4px; font-size: 12px; text-transform: uppercase; border-bottom: 1.5px solid #000; }
+  #printReport table { width: 100%; font-size: 11px; border-collapse: collapse; }
+  #printReport th, #printReport td { padding: 3px 4px; border-bottom: 1px solid #ddd; white-space: normal; text-align: left; }
+  #printReport th:not(:first-child), #printReport td:not(:first-child) { text-align: right; }
+  #printReport tr.total td { font-weight: 700; border-top: 1px solid #000; }
+}
