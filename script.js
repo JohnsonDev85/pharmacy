@@ -65,6 +65,8 @@ let purchasesOn = false;
 let poDraft = [];
 let mySales = [];
 let closings = [];
+let repayments = [];
+let creditSales = [];
 
 // Starter medicine list (NOT the official TMDA list)
 const medicines = [
@@ -738,6 +740,7 @@ const tabTitles = {
   expenses: "Expenses",
   purchases: "Purchase Orders",
   closing: "Close Day",
+  debts: "Debts",
   dispensed: "Dispensed Items",
   payments: "Today's Payments",
   settings: "Settings"
@@ -1304,6 +1307,11 @@ function renderPayments() {
       cash[x.paidBy].spent += x.amount;
     });
   });
+  (repayments || []).forEach(function (r) {
+    if (r.method !== "Cash" || new Date(r.at).toDateString() !== today) return;
+    if (!cash[r.by]) cash[r.by] = { sales: 0, spent: 0 };
+    cash[r.by].sales += r.amount;
+  });
   html += "<h2>Cash to hand over</h2>";
   Object.keys(cash).forEach(function (who) {
     const c = cash[who];
@@ -1545,6 +1553,26 @@ function startListening() {
     ));
   }
 
+  // Debts: every member sees credit sales and repayments
+  stopListeners.push(onSnapshot(
+    query(salesRef, where("payment", "==", "Credit")),
+    function (snap) {
+      creditSales = snap.docs.map(function (d) { return d.data(); });
+      renderDebts();
+    },
+    function (error) { console.log("Debts:", error.message); }
+  ));
+  stopListeners.push(onSnapshot(
+    collection(db, "shops", SHOP_ID, "repayments"),
+    function (snap) {
+      repayments = snap.docs.map(function (d) { return d.data(); });
+      renderDebts();
+      renderPayments();
+      renderClosing();
+    },
+    function (error) { console.log("Repayments:", error.message); }
+  ));
+
   // Medicines added by this shop
   stopListeners.push(
     onSnapshot(customMedicinesRef, function (snapshot) {
@@ -1584,6 +1612,9 @@ function stopListening() {
   renderPurchases();
   mySales = [];
   closings = [];
+  repayments = [];
+  creditSales = [];
+  renderDebts();
   document.getElementById("closingBox").innerHTML = "";
 
   // Remove medicines that belonged to the previous shop
@@ -1604,7 +1635,7 @@ function applyRole() {
   // Menu: the seller sees only Sell and Stock
   navButtons.forEach(function (btn) {
     const tab = btn.dataset.tab;
-    const allowed = isManager || tab === "sell" || tab === "stock" || tab === "expenses" || tab === "closing" || tab === "dashboard" || tab === "dispensed" || (tab === "purchases" && canPurchase);
+    const allowed = isManager || tab === "sell" || tab === "stock" || tab === "expenses" || tab === "closing" || tab === "debts" || tab === "dashboard" || tab === "dispensed" || (tab === "purchases" && canPurchase);
     btn.style.display = allowed ? "" : "none";
   });
 
@@ -2526,7 +2557,15 @@ function mySummary() {
       sum.count++;
     });
   });
-  sum.expected = sum.cash - sum.expenses - sum.purchases;
+  sum.debtCash = 0;
+  sum.debtOther = 0;
+  repayments.forEach(function (r) {
+    if (r.at <= last || r.by !== currentUsername) return;
+    if (r.method === "Cash") sum.debtCash += r.amount;
+    else sum.debtOther += r.amount;
+    sum.count++;
+  });
+  sum.expected = sum.cash + sum.debtCash - sum.expenses - sum.purchases;
   return sum;
 }
 
@@ -2543,7 +2582,8 @@ function summaryHtml(c) {
   Object.keys(c.items).forEach(function (name) {
     html += "<p>" + c.items[name] + " x " + safe(name) + "</p>";
   });
-  return html + "<p>Cash sales: " + money(c.cash) + "<br>Expenses: " + money(c.expenses) +
+  return html + "<p>Cash sales: " + money(c.cash) + "<br>Debts paid in cash: " + money(c.debtCash) +
+    "<br>Debts paid by mobile/bank: " + money(c.debtOther) + "<br>Expenses: " + money(c.expenses) +
     "<br>Purchases paid in cash: " + money(c.purchases) +
     "<br><strong>Cash to hand over: " + money(c.expected) + "</strong></p>";
 }
@@ -2628,6 +2668,7 @@ function renderMyDashboard() {
     tile("stat-green", "My sales (TSh)", total) +
     tile("stat-blue", "Cash to hand over", sum.expected) +
     tile("stat-blue", "Mobile and bank", total - sum.cash - credit) +
+    tile("stat-green", "Debts collected", sum.debtCash + sum.debtOther) +
     tile("stat-orange", "Credit", credit) +
     tile("stat-red", "Expenses", sum.expenses) + "</div>";
 }
@@ -2733,6 +2774,12 @@ function printGeneralReport() {
       done ? c.received : "Pending", done ? c.difference : "-"];
   });
 
+  const debtCash = repayments.reduce(function (n, r) {
+    return r.method === "Cash" && inside(r.at) ? n + r.amount : n;
+  }, 0);
+  const debts = debtList().filter(function (d) { return d.balance > 0; })
+    .map(function (d) { return [d.name + " " + d.phone, d.due, d.total, d.balance]; });
+
   let box = document.getElementById("printReport");
   if (!box) {
     box = document.createElement("div");
@@ -2749,11 +2796,11 @@ function printGeneralReport() {
       ["Net profit", sales - cost - spent]) +
     "<h2>2. Sales by payment method</h2>" + reportTable(["Method", "Amount"], pairs(methods), ["Total", sales]) +
     "<h2>3. Cash movement</h2>" + reportTable(["Description", "Amount"],
-      [["Cash sales", cashSales], ["Less: expenses", spent], ["Less: supplier payments in cash", cashPaid]],
-      ["Net cash", cashSales - spent - cashPaid]) +
+      [["Cash sales", cashSales], ["Debts collected in cash", debtCash], ["Less: expenses", spent], ["Less: supplier payments in cash", cashPaid]],
+      ["Net cash", cashSales + debtCash - spent - cashPaid]) +
     "<h2>4. Sales by seller</h2>" + reportTable(["Seller", "Amount"], pairs(sellers)) +
     "<h2>5. Sales by medicine</h2>" + reportTable(["Medicine", "Qty", "Sales", "Gross profit"], Object.values(items)) +
-    "<h2>6. Credit sales</h2>" + reportTable(["Customer", "Item", "Amount"], credit) +
+    "<h2>6. Outstanding debts (as at today)</h2>" + reportTable(["Customer", "Due date", "Credit", "Balance"], debts) +
     "<h2>7. Owed to suppliers (as at today)</h2>" + reportTable(["Vendor", "Bill", "Due"], owed, ["Total", "", payable]) +
     "<h2>8. Cash hand overs</h2>" + reportTable(["Seller and date", "Expected", "Received", "Difference"], handovers) +
     "<h2>9. Deleted sales</h2>" + reportTable(["Item and reason", "Deleted by", "Amount"], deleted) +
@@ -2771,3 +2818,64 @@ function printGeneralReport() {
 }
 
 document.getElementById("generalReportBtn").addEventListener("click", printGeneralReport);
+
+// ---------- DEBTS ----------
+// One debt for each credit receipt, less what has been paid
+function debtList() {
+  const debts = {};
+  creditSales.forEach(function (s) {
+    if (s.voided) return;
+    const key = s.receiptNo + s.soldAt;
+    if (!debts[key]) {
+      debts[key] = {
+        key: key, receiptNo: s.receiptNo, name: s.customerName, phone: s.customerPhone,
+        due: s.dueDate, total: 0, paid: 0
+      };
+    }
+    debts[key].total += s.amount;
+  });
+  repayments.forEach(function (r) {
+    if (debts[r.key]) debts[r.key].paid += r.amount;
+  });
+  return Object.values(debts).map(function (d) {
+    d.balance = d.total - d.paid;
+    return d;
+  }).sort(function (a, b) { return a.due.localeCompare(b.due); });
+}
+
+function renderDebts() {
+  const box = document.getElementById("debtBox");
+  const list = debtList().filter(function (d) { return d.balance > 0; });
+  const total = list.reduce(function (n, d) { return n + d.balance; }, 0);
+  box.innerHTML = '<div class="card"><h2>Total owed by customers: ' + money(total) + "</h2></div>";
+
+  list.forEach(function (d) {
+    const days = daysUntil(d.due);
+    const badge = days < 0 ? ' <span class="badge expired">OVERDUE</span>'
+      : days <= 3 ? ' <span class="badge soon">Due soon</span>' : "";
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = "<h2>" + safe(d.name) + badge + "</h2><p>" + safe(d.phone) +
+      " | Receipt " + safe(d.receiptNo) + " | Due " + safe(d.due) +
+      "<br>Credit: " + money(d.total) + " | Paid: " + money(d.paid) +
+      " | <strong>Balance: " + money(d.balance) + "</strong></p>" +
+      '<label>Amount paid now</label><input type="number" min="1">' +
+      '<label>Method</label><select><option>Cash</option><option>Mobile money</option><option>Bank</option></select>' +
+      '<button type="button">Record payment</button>';
+
+    card.querySelector("button").addEventListener("click", function () {
+      const amount = parseFloat(card.querySelector("input").value);
+      const method = card.querySelector("select").value;
+      if (!(amount > 0) || amount > d.balance) {
+        alert("Enter an amount between 1 and " + d.balance);
+        return;
+      }
+      if (!confirm("Record " + money(amount) + " from " + d.name + " by " + method + "?")) return;
+      addDoc(collection(db, "shops", SHOP_ID, "repayments"), {
+        key: d.key, receiptNo: d.receiptNo, customer: d.name, amount: amount, method: method,
+        by: currentUsername, at: new Date().toISOString()
+      }).catch(function (error) { alert("Could not save: " + error.message); });
+    });
+    box.appendChild(card);
+  });
+}
