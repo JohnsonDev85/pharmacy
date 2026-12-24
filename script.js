@@ -1276,6 +1276,15 @@ function renderPayments() {
     methods[name].sellers[seller] = (methods[name].sellers[seller] || 0) + s.amount;
   });
 
+  // Debt payments are listed on their own, so they do not mix with sales
+  (repayments || []).forEach(function (r) {
+    if (new Date(r.at).toDateString() !== today) return;
+    const name = "Debts: " + (r.network || r.method) + (r.number ? " (" + r.number + ")" : "");
+    if (!methods[name]) methods[name] = { total: 0, sellers: {} };
+    methods[name].total += r.amount;
+    methods[name].sellers[r.by] = (methods[name].sellers[r.by] || 0) + r.amount;
+  });
+
   let html = "<h2>Today's payments</h2>";
   Object.keys(methods).sort().forEach(function (name) {
     const m = methods[name];
@@ -1630,7 +1639,6 @@ function stopListening() {
 }
 // Show only what this user's role is allowed to see
 function applyRole() {
-  const isManager = userRole === "manager";
   // Show the user's name under the shop name
   let who = document.getElementById("userName");
   if (!who) {
@@ -1642,6 +1650,9 @@ function applyRole() {
   who.textContent = "👤 " + currentUsername;
   // Phones hide the shop name, so the user's name also shows on the Log out button
   document.getElementById("logoutBtn").textContent = "Log out (" + currentUsername + ")";
+
+  const isManager = userRole === "manager";
+
   // Menu: the seller sees only Sell and Stock
   navButtons.forEach(function (btn) {
     const tab = btn.dataset.tab;
@@ -2870,12 +2881,37 @@ function renderDebts() {
       "<br>Credit: " + money(d.total) + " | Paid: " + money(d.paid) +
       " | <strong>Balance: " + money(d.balance) + "</strong></p>" +
       '<label>Amount paid now</label><input type="number" min="1">' +
-      '<label>Method</label><select><option>Cash</option><option>Mobile money</option><option>Bank</option></select>' +
+      '<label>Method</label><select class="rp-method"><option>Cash</option><option>Mobile money</option><option>Bank</option></select>' +
+      '<div class="rp-net" hidden><label>Mobile network</label><select class="rp-network">' +
+      '<option value="">Choose network</option><option value="M-Pesa">Vodacom (M-Pesa)</option>' +
+      '<option value="Mixx by Yas">Yas (Mixx by Yas)</option><option value="Airtel Money">Airtel (Airtel Money)</option>' +
+      '<option value="HaloPesa">Halotel (HaloPesa)</option></select></div>' +
+      '<div class="rp-acc" hidden><label class="rp-label"></label><input type="text" class="rp-number"></div>' +
+      '<div class="rp-txn" hidden><label>Transaction reference (optional)</label><input type="text" class="rp-ref"></div>' +
       '<button type="button">Record payment</button>';
+
+    card.querySelector(".rp-method").addEventListener("change", function (e) {
+      const mobile = e.target.value === "Mobile money";
+      card.querySelector(".rp-net").hidden = !mobile;
+      card.querySelector(".rp-txn").hidden = !mobile;
+      card.querySelector(".rp-acc").hidden = e.target.value === "Cash";
+      card.querySelector(".rp-label").textContent = mobile ? "Lipa Namba that received the money" : "Account number";
+    });
 
     card.querySelector("button").addEventListener("click", function () {
       const amount = parseFloat(card.querySelector("input").value);
-      const method = card.querySelector("select").value;
+      const method = card.querySelector(".rp-method").value;
+      const network = method === "Mobile money" ? card.querySelector(".rp-network").value : "";
+      const number = method === "Cash" ? "" : card.querySelector(".rp-number").value.trim();
+      const ref = method === "Mobile money" ? card.querySelector(".rp-ref").value.trim() : "";
+      if (method === "Mobile money" && !network) {
+        alert("Choose the mobile network.");
+        return;
+      }
+      if (method !== "Cash" && !number) {
+        alert(method === "Bank" ? "Enter the account number." : "Enter the Lipa Namba.");
+        return;
+      }
       if (!(amount > 0) || amount > d.balance) {
         alert("Enter an amount between 1 and " + d.balance);
         return;
@@ -2883,6 +2919,7 @@ function renderDebts() {
       if (!confirm("Record " + money(amount) + " from " + d.name + " by " + method + "?")) return;
       addDoc(collection(db, "shops", SHOP_ID, "repayments"), {
         key: d.key, receiptNo: d.receiptNo, customer: d.name, amount: amount, method: method,
+        network: network, number: number, payRef: ref,
         by: currentUsername, at: new Date().toISOString()
       }).catch(function (error) { alert("Could not save: " + error.message); });
     });
