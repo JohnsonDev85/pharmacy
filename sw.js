@@ -1,4 +1,4 @@
-const CACHE_NAME = "pharmacy-v30"; // Change this number on every update
+const CACHE_NAME = "pharmacy-v31"; // Change this number on every update
 const SDK_CACHE = "pharmacy-sdk";
 const APP_FILES = ["./", "index.html", "style.css", "script.js", "manifest.json", "icon-192.png", "icon-512.png"];
 
@@ -48,21 +48,13 @@ self.addEventListener("fetch", function (event) {
 
   if (url.origin !== self.location.origin) return;
 
-  // Our own files: newest from the internet, saved copy when offline
+  // Our own files: open from the device at once.
+  // A new CACHE_NAME downloads the new files and shows the update button.
   event.respondWith(
-    fetch(req.url, { cache: "no-cache" })
-      .then(function (res) {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then(function (cache) { cache.put(req, copy); });
-        }
-        return res;
-      })
-      .catch(function () {
-        return caches.match(req).then(function (saved) {
-          if (saved) return saved;
-          return req.mode === "navigate" ? caches.match("./") : Response.error();
-        });
-      })
+    caches.open(CACHE_NAME).then(function (cache) {
+      return cache.match(req, { ignoreSearch: true }).then(function (saved) {
+        return saved || fetch(req);
+      });
+    })
   );
 });
