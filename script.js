@@ -1665,7 +1665,7 @@ function closeShop() {
 }
 
 // Read the user's profile (shop, role) and the shop name
-async function loadProfile(user) {
+async function loadProfile(user, onUser) {
   try {
     const userSnap = await getDoc(doc(db, "users", user.uid));
     if (!userSnap.exists()) {
@@ -1674,6 +1674,11 @@ async function loadProfile(user) {
 
     const data = userSnap.data();
     let shopName = "PharmaSmart";
+
+    // Open the system now; the shop name follows
+    if (onUser) {
+      onUser({ uid: user.uid, username: data.username, shopId: data.shopId, role: data.role, shopName: shopName });
+    }
 
     try {
       const shopSnap = await getDoc(doc(db, "shops", data.shopId));
@@ -2119,7 +2124,12 @@ onAuthStateChanged(auth, async function (user) {
 
   // 2) Check with the server
   try {
-    const profile = await loadProfile(user);
+    const profile = await loadProfile(user, saved ? null : function (early) {
+      if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
+      saved = early;
+      openShop(early);
+      authScreen.hidden = true;
+    });
 
     // The user may have logged out while we were waiting
     if (!auth.currentUser || auth.currentUser.uid !== user.uid) return;
@@ -2144,8 +2154,13 @@ onAuthStateChanged(auth, async function (user) {
     const changed =
       !saved ||
       saved.shopId !== profile.shopId ||
-      saved.role !== profile.role ||
-      saved.shopName !== profile.shopName;
+      saved.role !== profile.role;
+
+    // Only the name changed: no need to reload everything
+    if (!changed && saved.shopName !== profile.shopName) {
+      document.querySelector(".brand .label").textContent = profile.shopName;
+      document.title = profile.shopName + " - PharmaSmart";
+    }
 
     if (changed) {
       openShop(profile);
