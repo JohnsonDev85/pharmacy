@@ -1631,7 +1631,17 @@ function stopListening() {
 // Show only what this user's role is allowed to see
 function applyRole() {
   const isManager = userRole === "manager";
-
+  // Show the user's name under the shop name
+  let who = document.getElementById("userName");
+  if (!who) {
+    who = document.createElement("div");
+    who.id = "userName";
+    who.style.cssText = "font-size:12.5px;font-weight:400;opacity:0.75;margin:4px 0 0 2px;";
+    document.querySelector(".brand").appendChild(who);
+  }
+  who.textContent = "👤 " + currentUsername;
+  // Phones hide the shop name, so the user's name also shows on the Log out button
+  document.getElementById("logoutBtn").textContent = "Log out (" + currentUsername + ")";
   // Menu: the seller sees only Sell and Stock
   navButtons.forEach(function (btn) {
     const tab = btn.dataset.tab;
